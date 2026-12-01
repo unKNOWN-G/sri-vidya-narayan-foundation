@@ -137,7 +137,7 @@ def lambda_handler(event, context):
 def serve(port=8890):
     from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
     class Handler(SimpleHTTPRequestHandler):
-        def __init__(self,*args,**kwargs): super().__init__(*args,directory=str(ROOT/'public'),**kwargs)
+        def __init__(self,*args,**kwargs): super().__init__(*args,directory=str(ROOT/'public' if (ROOT/'public').is_dir() else ROOT.parents[1]/'src/ask-swamiji'),**kwargs)
         def end_headers(self):
             self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Referrer-Policy','strict-origin-when-cross-origin')
