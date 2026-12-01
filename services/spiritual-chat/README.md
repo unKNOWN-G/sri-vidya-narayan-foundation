@@ -19,7 +19,7 @@ python infra/deploy.py
 
 An authorized alternative AWS profile may be supplied with `--profile NAME`. The dedicated `bhaja-govindam-chat-runtime` role must exist; deployment does not grant Sai-user IAM administration access. AWS credentials stay in the boto3 credential chain or Lambda role.
 
-The original knowledge base `TNLV8KLKID` and Devstral model in `ap-southeast-2` are reused. Each question retrieves book passages before generation. The public endpoint has an atomic shared budget of 200 questions per UTC day. Source excerpts are shown with answers; original document URLs are not exposed. Conversation history stays in the current browser tab and is sent to AWS for follow-ups, without application transcript storage.
+The original knowledge base `TNLV8KLKID` and Devstral model in `ap-southeast-2` are reused. Each question retrieves book passages before generation. The public endpoint has an atomic shared budget of 200 questions per UTC day. Source excerpts are shown with answers; original document URLs are not exposed. Conversation history is saved in this browser, with local search, export and deletion. The last three complete exchanges are sent to AWS for follow-ups; no server conversation database is used.
 
 For a local full-stack preview, run `python server/app.py --port 8890` from this service folder, then open `http://127.0.0.1:8890`. This serves the frontend from `src/ask-swamiji/` and uses your normal boto3 profile. A static-only local preview does not provide the chat API.
 

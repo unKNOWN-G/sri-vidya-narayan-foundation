@@ -36,6 +36,6 @@ If the stack is in `ROLLBACK_COMPLETE`, inspect its events and remove only that 
 
 The API URL is public by design. CORS allows `https://unknown-g.github.io`; CORS is not visitor authentication. The shared daily budget is atomic across Lambda instances; the per-IP burst limiter is best-effort within a warm instance. Public visitors can consume the shared allowance. Expected charges are usage-based Bedrock, Lambda, DynamoDB and logging charges; the question cap is not a monetary budget.
 
-The application does not store conversation transcripts and does not explicitly log questions. The current browser tab sends the last three complete exchanges with a follow-up question to AWS. Account-level service logging settings are separate. Source excerpts come from retrieved book passages; original document URLs are not published.
+Conversations are saved locally in the visitor’s browser, with local search, export and deletion. The application does not use a server conversation database or explicitly log questions. The browser sends the last three complete exchanges with a follow-up question to AWS. Account-level service logging settings are separate. Source excerpts come from retrieved book passages; original document URLs are not published.
 
 Local preview uses its own same-origin backend and your normal boto3 credential profile. Deployment uses an execution role. Do not paste access keys into chat or put them in frontend configuration.

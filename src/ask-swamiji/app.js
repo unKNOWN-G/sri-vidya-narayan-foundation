@@ -1,88 +1,63 @@
 (() => {
   'use strict';
-  // Treat every model response as untrusted. Keep only text-formatting elements.
+  const paths={panel:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',arrow:'<path d="M12 19V5m-6 6 6-6 6 6"/>',down:'<path d="M12 5v14m-6-6 6 6 6-6"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',edit:'<path d="m15 4 5 5-11 11H4v-5L15 4Zm-2 2 5 5"/>',retry:'<path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/>',book:'<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',export:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',leaf:'<path d="M20 3C10 2 3 7 5 14c2 7 15 5 15-11ZM4 21 15 9"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',heart:'<path d="M12 20 4 12C-2 4 9 0 12 7c3-7 14-3 8 5l-8 8Z"/>',check:'<path d="m5 12 4 4L19 6"/>'};
+  const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name]||paths.leaf}</svg>`;
+  const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Model output is untrusted. Only allow text-formatting elements and safe links.
   function markdown(text) {
-    const template = document.createElement('template');
-    template.innerHTML = marked.parse(String(text), {gfm:true, breaks:true});
-    const allowed = new Set('P BR STRONG EM UL OL LI BLOCKQUOTE H1 H2 H3 H4 H5 H6 PRE CODE HR A TABLE THEAD TBODY TR TH TD DEL'.split(' '));
-    const forbidden = new Set('SCRIPT STYLE IFRAME OBJECT EMBED SVG MATH FORM INPUT BUTTON TEXTAREA IMG VIDEO AUDIO TEMPLATE'.split(' '));
-    function clean(parent) {
-      for (const node of [...parent.childNodes]) {
-        if (node.nodeType === Node.COMMENT_NODE) { node.remove(); continue; }
-        if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        if (forbidden.has(node.tagName)) { node.remove(); continue; }
-        clean(node);
-        if (!allowed.has(node.tagName)) { node.replaceWith(...node.childNodes); continue; }
-        const href = node.getAttribute('href');
-        for (const attr of [...node.attributes]) node.removeAttribute(attr.name);
-        if (node.tagName === 'A' && href && /^https?:\/\//i.test(href)) {
-          node.href = href; node.target = '_blank'; node.rel = 'noopener noreferrer';
-        }
-      }
-    }
-    clean(template.content);
-    return template.content;
+    const template=document.createElement('template'); template.innerHTML=marked.parse(String(text),{gfm:true,breaks:false});
+    const allowed=new Set('P BR STRONG EM UL OL LI BLOCKQUOTE H1 H2 H3 H4 H5 H6 PRE CODE HR A TABLE THEAD TBODY TR TH TD DEL'.split(' '));
+    const forbidden=new Set('SCRIPT STYLE IFRAME OBJECT EMBED SVG MATH FORM INPUT BUTTON TEXTAREA IMG VIDEO AUDIO TEMPLATE'.split(' '));
+    function clean(parent){for(const node of [...parent.childNodes]){if(node.nodeType===8){node.remove();continue;}if(node.nodeType!==1)continue;if(forbidden.has(node.tagName)){node.remove();continue;}clean(node);if(!allowed.has(node.tagName)){node.replaceWith(...node.childNodes);continue;}const href=node.getAttribute('href');for(const attr of [...node.attributes])node.removeAttribute(attr.name);if(node.tagName==='A'&&href&&/^https?:\/\//i.test(href)){node.href=href;node.target='_blank';node.rel='noopener noreferrer';}}}
+    clean(template.content);return template.content;
   }
-  window.renderSpiritualMarkdown = markdown;
-  const form = document.querySelector('#chat-form'); if (!form) return;
-  const input = document.querySelector('#question'), send = document.querySelector('#send'), messages = document.querySelector('#messages'), notice = document.querySelector('#notice');
-  const config = ['127.0.0.1', 'localhost'].includes(location.hostname) ? {apiBase:'',deployed:false} : (window.SWAMIJI_CONFIG || {});
-  const base = (config.apiBase || '').replace(/\/$/, '');
-  let history = [], busy = false, controller, generation = 0;
-  const welcomeTemplate = document.querySelector('#welcome').cloneNode(true);
-  function showNotice(text) { notice.textContent = text; notice.hidden = !text; }
-  function scroll() { messages.scrollTop = messages.scrollHeight; }
-  function message(role, text) {
-    const article = document.createElement('article'); article.className = `message ${role}`;
-    const label = document.createElement('div'); label.className = 'author'; label.textContent = role === 'user' ? 'YOU' : '✧  A REFLECTION FROM THE TEACHINGS';
-    const body = document.createElement('div'); body.className = 'message-body';
-    if (role === 'user') body.textContent = text; else body.append(markdown(text));
-    article.append(label, body); messages.append(article); scroll(); return article;
+  window.renderSpiritualMarkdown=markdown;
+  const $=selector=>document.querySelector(selector), form=$('#chat-form');if(!form)return;
+  document.querySelectorAll('[data-icon]').forEach(node=>node.innerHTML=icon(node.dataset.icon));
+  const input=$('#question'),send=$('#send'),mode=$('#response-mode'),messages=$('#messages'),list=$('#message-list'),shell=$('#app-shell'),stage=$('#chat-stage'),dock=$('#composer-dock');
+  const storageKey='swamiji.conversations.v1', mobile=matchMedia('(max-width:800px)');
+  const config=['127.0.0.1','localhost'].includes(location.hostname)?{apiBase:'',deployed:false}:(window.SWAMIJI_CONFIG||{}),base=(config.apiBase||'').replace(/\/$/,'');
+  let sessions=[],active,busy=null,toastTimer,scrollProtectedUntil=0,sourceContext=null;
+  const uid=()=>crypto.randomUUID();
+  function cleanSources(sources){return Array.isArray(sources)?sources.slice(0,5).filter(x=>x&&Number.isInteger(x.id)&&typeof x.excerpt==='string').map(x=>({id:x.id,title:'Bhaja Govindam',page:typeof x.page==='string'||typeof x.page==='number'?String(x.page).slice(0,30):null,excerpt:x.excerpt.slice(0,7000)})):[];}
+  function load(){try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');if(Array.isArray(saved.sessions))sessions=saved.sessions.slice(0,20).filter(s=>s&&/^[\w-]{1,80}$/.test(s.id)&&Array.isArray(s.turns)).map(s=>({id:s.id,title:String(s.title||'Conversation').slice(0,90),updatedAt:Number(s.updatedAt)||Date.now(),draft:typeof s.draft==='string'?s.draft.slice(0,2000):'',turns:s.turns.slice(-60).filter(t=>t&&/^[\w-]{1,80}$/.test(t.id)&&typeof t.question==='string').map(t=>({id:t.id,question:t.question.slice(0,2000),answer:typeof t.answer==='string'?t.answer.slice(0,12000):'',sources:cleanSources(t.sources),status:t.status==='done'?'done':t.status==='error'?'error':'stopped',error:'',mode:['brief','balanced','deep'].includes(t.mode)?t.mode:'balanced'}))}));active=sessions.find(s=>s.id===saved.activeId);if(['brief','balanced','deep'].includes(saved.mode))mode.value=saved.mode;}catch{sessions=[];}}
+  function persist(){try{localStorage.setItem(storageKey,JSON.stringify({activeId:active?.id,mode:mode.value,sessions:sessions.filter(s=>s.turns.length).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,20)}));}catch{showNotice('This browser could not save your history. You can still chat or export this conversation.');}}
+  function announce(text){$('#announcement').textContent=text;}
+  function showNotice(text){$('#notice').textContent=text;$('#notice').hidden=!text;}
+  function toast(text){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,2400);}
+  function newSession(turns=[]){const session={id:uid(),title:'New conversation',updatedAt:Date.now(),turns,draft:''};sessions.unshift(session);active=session;return session;}
+  function toggleSidebar(open){if(mobile.matches){shell.classList.toggle('mobile-sidebar-open',open);$('.workspace').inert=open;}else shell.classList.toggle('sidebar-collapsed',!open);$('#open-sidebar').setAttribute('aria-expanded',String(open));if(!open)$('#open-sidebar').focus({preventScroll:true});}
+  function sidebar(){const sorted=sessions.filter(s=>s.turns.length).sort((a,b)=>b.updatedAt-a.updatedAt);$('#chat-history').replaceChildren();if(!sorted.length){const p=document.createElement('p');p.className='history-empty';p.textContent='A question today can become a reflection you return to.';$('#chat-history').append(p);return;}let lastGroup='';for(const session of sorted){const group=new Date(session.updatedAt).toDateString()===new Date().toDateString()?'Today':'Earlier';if(group!==lastGroup){const label=document.createElement('div');label.className='history-group';label.textContent=group;$('#chat-history').append(label);lastGroup=group;}const button=document.createElement('button');button.className='history-item';button.textContent=session.title;button.title=session.title;button.dataset.chat=session.id;button.setAttribute('aria-current',String(active.id===session.id));$('#chat-history').append(button);}}
+  function action(name,label,turnId){return `<button type="button" class="icon-button" data-action="${name}" data-turn="${turnId}" title="${label}" aria-label="${label}">${icon(name==='regenerate'?'retry':name)}</button>`;}
+  function cite(fragment,turn){const walker=document.createTreeWalker(fragment,NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);for(const node of nodes){if(node.parentElement?.closest('a,code,pre'))continue;const text=node.textContent;const matches=[...text.matchAll(/\[(\d+)\]/g)].filter(m=>turn.sources.some(s=>s.id===Number(m[1])));if(!matches.length)continue;const parts=document.createDocumentFragment();let offset=0;for(const match of matches){parts.append(document.createTextNode(text.slice(offset,match.index)));const button=document.createElement('button');button.className='citation';button.type='button';button.dataset.action='source';button.dataset.turn=turn.id;button.dataset.source=match[1];button.textContent=match[1];button.title=`Read book passage ${match[1]}`;button.setAttribute('aria-label',button.title);parts.append(button);offset=match.index+match[0].length;}parts.append(document.createTextNode(text.slice(offset)));node.replaceWith(parts);}return fragment;}
+  function turnHtml(t,index){const last=index===active.turns.length-1;let content='';if(t.status==='pending')content='<div class="pending-body"><span class="pending-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Finding a reflection in the book…</span></div>';else if(t.status==='error')content=`<div class="message-error">${esc(t.error||'This reflection could not be completed. Please try again.')}<button data-action="retry" data-turn="${t.id}">Try again</button></div>`;else if(t.status==='stopped')content=`<div class="stopped-note">Response stopped.</div><div class="answer-actions">${action('regenerate','Try this question again',t.id)}</div>`;else content=`<div class="answer-content" data-answer="${t.id}"></div><div class="answer-footer"><div class="answer-actions">${action('copy','Copy reflection',t.id)}${action('regenerate','Try another reflection',t.id)}</div>${t.sources.length?`<button class="source-trigger" data-action="source" data-turn="${t.id}">${icon('book')}Based on ${t.sources.length} book passages <span aria-hidden="true">↗</span></button>`:''}</div>`;return `<article class="turn" id="turn-${t.id}"><div class="user-message"><div class="user-bubble">${esc(t.question)}</div><div class="user-tools">${action('edit','Edit question',t.id)}</div></div><div class="assistant-message"><span class="assistant-avatar"><img src="assets/lotus.svg" alt=""></span><div class="assistant-name">Swamiji <span>BHAJA GOVINDAM</span></div>${content}</div>${last&&t.status==='done'?'<div class="followups" aria-label="Continue exploring"><button data-question="How can I put this teaching into practice today?">Put it into practice <span>↗</span></button><button data-question="Can you explain that more simply?">Explain it simply <span>↗</span></button></div>':''}</article>`;}
+  function updateSend(){send.disabled=!busy&&!input.value.trim();send.type=busy?'button':'submit';send.classList.toggle('is-stopping',!!busy);send.innerHTML=busy?'<span class="stop-square"></span>':icon('arrow');send.setAttribute('aria-label',busy?'Stop response':'Send question');send.title=busy?'Stop waiting for this response':'Send question';}
+  function sizeInput(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,170)+'px';const left=2000-input.value.length;$('#character-count').hidden=left>250;$('#character-count').textContent=`${left} left`;updateSend();}
+  function reveal(id){const node=document.getElementById('turn-'+id);if(!node)return;scrollProtectedUntil=performance.now()+350;messages.scrollTop+=node.getBoundingClientRect().top-messages.getBoundingClientRect().top-20;$('#jump-latest').hidden=true;}
+  function render(pin){const top=messages.scrollTop,empty=!active.turns.length;stage.classList.toggle('is-empty',empty);const host=$(empty?'#empty-composer-host':'#composer-host');if(dock.parentElement!==host)host.append(dock);$('#conversation-title').textContent=empty?'Talk to Swamiji':active.title;document.title=empty?'Talk to Swamiji · Bhaja Govindam':active.title+' · Swamiji';list.innerHTML=active.turns.map(turnHtml).join('');for(const turn of active.turns)if(turn.status==='done')list.querySelector(`[data-answer="${turn.id}"]`)?.append(cite(markdown(turn.answer),turn));messages.scrollTop=top;sidebar();updateSend();if(pin)requestAnimationFrame(()=>reveal(pin));}
+  function stop(){if(!busy)return;const request=busy;busy=null;request.turn.status='stopped';request.controller.abort();persist();render();announce('Response stopped.');}
+  function openSession(id){if(id===active.id)return;if(busy)stop();active.draft=input.value;active=sessions.find(s=>s.id===id)||active;input.value=active.draft||'';showNotice('');persist();render(active.turns.at(-1)?.id);sizeInput();if(mobile.matches)toggleSidebar(false);}
+  function start(){if(busy)stop();active.draft=input.value;if(!active.turns.length){input.value='';active.draft='';}else{newSession();input.value='';}showNotice('');persist();render();sizeInput();if(mobile.matches)toggleSidebar(false);input.focus();}
+  async function ask(question,reuse){if(busy||!question.trim())return;question=question.trim().slice(0,2000);if(config.deployed&&!base){showNotice('Conversations are temporarily unavailable. Please return soon.');return;}if(active.turns.length>=60&&!reuse){showNotice('Start a new conversation to keep exploring. Your current conversation is saved.');return;}const turn=reuse||{id:uid(),question,answer:'',sources:[],mode:mode.value,status:'pending'};if(!reuse)active.turns.push(turn);turn.status='pending';turn.error='';turn.mode=mode.value;active.title=active.turns[0].question.slice(0,64);active.updatedAt=Date.now();active.draft='';input.value='';showNotice('');const previous=active.turns.slice(0,active.turns.indexOf(turn)).filter(t=>t.status==='done').slice(-3).flatMap(t=>[{role:'user',text:t.question},{role:'assistant',text:t.answer.slice(0,6000)}]);const request={turn,session:active,controller:new AbortController(),userScrolled:false};busy=request;persist();render(turn.id);sizeInput();announce('Finding a reflection in Bhaja Govindam.');const timer=setTimeout(()=>request.controller.abort('timeout'),95000);
+    try{const response=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,history:previous,mode:turn.mode}),signal:request.controller.signal});let data;try{data=await response.json();}catch{throw new Error('The connection was interrupted. Please try again.');}if(!response.ok)throw new Error(data.error||'The book service is taking a break. Please try again.');if(busy!==request)return;if(typeof data.answer!=='string'||!data.answer.trim())throw new Error('No reflection was returned. Please try again.');turn.answer=data.answer;turn.sources=cleanSources(data.sources);turn.status='done';busy=null;active.updatedAt=Date.now();persist();render(request.userScrolled?null:turn.id);announce('Your reflection is ready.');}
+    catch(error){if(busy!==request)return;busy=null;turn.status='error';turn.error=request.controller.signal.aborted?'This is taking longer than expected. You can try this question again.':error.message;persist();render();announce(turn.error);}
+    finally{clearTimeout(timer);updateSend();}
   }
-  function sources(article, list) {
-    if (!list?.length) return;
-    const panel = document.createElement('details'); panel.className = 'sources';
-    const summary = document.createElement('summary'); summary.textContent = `Explore the book passages · ${list.length}`; panel.append(summary);
-    for (const source of list) {
-      const detail = document.createElement('details'), title = document.createElement('summary'), quote = document.createElement('blockquote');
-      title.textContent = `[${source.id}] ${source.title || 'Bhaja Govindam'}${source.page ? ` · page ${source.page}` : ''}`;
-      quote.textContent = source.excerpt; detail.append(title, quote); panel.append(detail);
-    }
-    article.append(panel);
-  }
-  async function ask(question, retry = false) {
-    if (busy || !question.trim()) return;
-    question = question.trim().slice(0, 2000);
-    if (config.deployed && !base) { showNotice('Conversations are not available yet. Please return soon.'); input.value = question; input.focus(); return; }
-    busy = true; send.disabled = true; showNotice(''); document.querySelector('#welcome')?.remove();
-    const myGeneration = generation;
-    if (!retry) message('user', question);
-    input.value = ''; input.style.height = '';
-    const pending = document.createElement('div'); pending.className = 'pending'; pending.innerHTML = '<span>Finding a reflection in Bhaja Govindam…</span>'; messages.append(pending); scroll();
-    controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 95000);
-    try {
-      const response = await fetch(`${base}/api/chat`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, history:history.slice(-6)}), signal:controller.signal });
-      let data; try { data = await response.json(); } catch { throw new Error('The chat service could not be reached. Please try again shortly.'); }
-      if (!response.ok) throw new Error(data.error || 'The reflection could not be completed. Please try again.');
-      if (myGeneration !== generation) return;
-      if (typeof data.answer !== 'string' || !data.answer.trim()) throw new Error('No reflection was returned. Please try again.');
-      pending.remove(); const article = message('assistant', data.answer); sources(article, data.sources);
-      const tools = document.createElement('div'); tools.className = 'answer-tools'; const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy reflection';
-      copy.addEventListener('click', async () => {try {await navigator.clipboard.writeText(data.answer);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy reflection',2000);}catch{showNotice('Your browser could not copy this reflection. You can select and copy the text.');}});
-      tools.append(copy); article.append(tools);
-      history.push({role:'user',text:question},{role:'assistant',text:data.answer}); history=history.slice(-6); scroll();
-    } catch (error) {
-      if (myGeneration !== generation) return;
-      pending.remove(); showNotice(error.name === 'AbortError' ? 'This is taking a little longer. Please try again.' : error.message);
-      const retryButton = document.createElement('button'); retryButton.type='button'; retryButton.className='retry'; retryButton.textContent='Try this question again';
-      retryButton.addEventListener('click', () => {retryButton.remove();ask(question,true);}); notice.append(document.createElement('br'),retryButton);
-    } finally { clearTimeout(timer); if (myGeneration === generation) {busy=false;send.disabled=false;input.focus();} }
-  }
-  form.addEventListener('submit', event => {event.preventDefault();ask(input.value);});
-  input.addEventListener('keydown', event => {if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();form.requestSubmit();}});
-  input.addEventListener('input', () => {input.style.height='auto';input.style.height=Math.min(input.scrollHeight,140)+'px';});
-  messages.addEventListener('click',event=>{const button=event.target.closest('[data-question]');if(button)ask(button.dataset.question);});
-  document.querySelector('#new-chat').addEventListener('click',()=>{generation++;controller?.abort();history=[];busy=false;send.disabled=false;messages.replaceChildren(welcomeTemplate.cloneNode(true));showNotice('');input.value='';input.style.height='';input.focus();window.history.replaceState(null,'',location.pathname);});
-  const starter = new URLSearchParams(location.search).get('q'); if(starter){input.value=starter.slice(0,2000);input.focus();}
-  if(config.deployed&&!base)document.querySelector('#connection').textContent='Opening soon';
+  function fork(index,question){const prior=JSON.parse(JSON.stringify(active.turns.slice(0,index)));newSession(prior);input.value='';render();toast('A new version. Your original conversation is saved.');ask(question);}
+  function edit(turn){const container=document.getElementById('turn-'+turn.id)?.querySelector('.user-message');if(!container||container.querySelector('form'))return;const editor=document.createElement('form');editor.className='edit-form';editor.innerHTML='<label class="sr-only">Edit your question</label><textarea maxlength="2000" aria-label="Edit your question"></textarea><p>Starts a new version. Your original conversation stays saved.</p><div><button type="button" class="secondary-button">Cancel</button><button type="submit" class="primary-button">Send revised question</button></div>';editor.querySelector('textarea').value=turn.question;editor.querySelector('button').onclick=()=>render();editor.onsubmit=event=>{event.preventDefault();const value=editor.querySelector('textarea').value.trim();if(value)fork(active.turns.indexOf(turn),value);};container.replaceChildren(editor);editor.querySelector('textarea').focus();}
+  function showSources(turn,id){if(!turn.sources.length)return;sourceContext=turn;const tabs=$('#source-tabs');tabs.replaceChildren();const selected=turn.sources.find(s=>s.id===Number(id))||turn.sources[0];for(const source of turn.sources){const button=document.createElement('button');button.textContent='Passage '+source.id;button.dataset.source=source.id;button.setAttribute('aria-current',String(source.id===selected.id));button.onclick=()=>showSources(turn,source.id);tabs.append(button);}const reading=$('#source-reading');reading.replaceChildren();const title=document.createElement('h3');title.textContent=selected.title;const meta=document.createElement('small');meta.textContent=selected.page?'Book excerpt · page '+selected.page:'Book excerpt · passage '+selected.id;const text=document.createElement('div');text.textContent=selected.excerpt;reading.append(title,meta,text);reading.scrollTop=0;if(!$('#sources-dialog').open)$('#sources-dialog').showModal();}
+  async function copy(text){try{await navigator.clipboard.writeText(text);toast('Copied to clipboard');}catch{showNotice('Copy is unavailable in this browser. You can select the reflection text to copy it.');}}
+  function search(){const term=$('#history-query').value.toLowerCase().trim(),results=$('#search-results');results.replaceChildren();for(const session of sessions.filter(s=>s.turns.length&&(s.title+' '+s.turns.map(t=>t.question+' '+t.answer).join(' ')).toLowerCase().includes(term))){const button=document.createElement('button');button.className='search-result';const title=document.createElement('b');title.textContent=session.title;const preview=document.createElement('span');preview.textContent=session.turns.at(-1)?.question||'';button.append(title,preview);button.onclick=()=>{$('#search-dialog').close();openSession(session.id);};results.append(button);}if(!results.childNodes.length){const p=document.createElement('p');p.className='history-empty';p.textContent=term?'No conversations match that search.':'Your saved conversations will appear here.';results.append(p);}}
+  function openSearch(){$('#history-query').value='';search();$('#search-dialog').showModal();$('#history-query').focus();}
+  form.addEventListener('submit',event=>{event.preventDefault();ask(input.value);});send.addEventListener('click',event=>{if(busy){event.preventDefault();stop();}});
+  input.addEventListener('input',()=>{active.draft=input.value;sizeInput();persist();});input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!busy)ask(input.value);}});mode.onchange=persist;
+  document.addEventListener('click',event=>{const question=event.target.closest('[data-question]');if(question){ask(question.dataset.question);return;}const chat=event.target.closest('[data-chat]');if(chat){openSession(chat.dataset.chat);return;}const actionButton=event.target.closest('[data-action]');if(!actionButton)return;const turn=active.turns.find(t=>t.id===actionButton.dataset.turn);if(!turn)return;switch(actionButton.dataset.action){case 'source':showSources(turn,actionButton.dataset.source);break;case 'copy':copy(turn.answer);break;case 'edit':if(!busy)edit(turn);break;case 'retry':ask(turn.question,turn);break;case 'regenerate':if(!busy)fork(active.turns.indexOf(turn),turn.question);break;}});
+  $('#new-chat').onclick=start;$('#search-chats').onclick=openSearch;$('#history-query').oninput=search;$('#open-sidebar').onclick=()=>toggleSidebar(true);$('#close-sidebar').onclick=()=>toggleSidebar(false);$('#sidebar-scrim').onclick=()=>toggleSidebar(false);
+  $('#jump-latest').onclick=()=>reveal(active.turns.at(-1)?.id);messages.addEventListener('scroll',()=>{if(performance.now()<scrollProtectedUntil)return;if(busy)busy.userScrolled=true;const last=document.getElementById('turn-'+active.turns.at(-1)?.id);$('#jump-latest').hidden=!last||last.getBoundingClientRect().top<messages.getBoundingClientRect().bottom-100;},{passive:true});
+  $('#export-chat').onclick=()=>{$('#conversation-menu').open=false;if(!active.turns.length){toast('Start a conversation first');return;}const content='# '+active.title+'\n\n'+active.turns.map(t=>'## You\n\n'+t.question+'\n\n## Reflection\n\n'+(t.answer||'(No completed response)')+(t.sources.length?'\n\n### Book passages\n\n'+t.sources.map(s=>`[${s.id}] ${s.title}${s.page?' · page '+s.page:''}\n\n${s.excerpt}`).join('\n\n'):'')).join('\n\n---\n\n');const url=URL.createObjectURL(new Blob([content],{type:'text/markdown;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='swamiji-conversation.md';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  $('#delete-chat').onclick=()=>{$('#conversation-menu').open=false;if(!active.turns.length){toast('This conversation is empty');return;}$('#delete-dialog').returnValue='cancel';$('#delete-dialog').showModal();};$('#delete-dialog').addEventListener('close',()=>{if($('#delete-dialog').returnValue!=='delete')return;if(busy)stop();sessions=sessions.filter(s=>s.id!==active.id);newSession();input.value='';persist();render();sizeInput();toast('Conversation deleted');});
+  document.addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();if(!document.querySelector('dialog[open]'))openSearch();}if((event.metaKey||event.ctrlKey)&&event.shiftKey&&event.key.toLowerCase()==='o'){event.preventDefault();start();}if(event.key==='Escape'){if(shell.classList.contains('mobile-sidebar-open'))toggleSidebar(false);$('#conversation-menu').open=false;}if(event.key==='Tab'&&shell.classList.contains('mobile-sidebar-open')){const focusable=[...$('#sidebar').querySelectorAll('button,a[href]')].filter(n=>n.getClientRects().length);const first=focusable[0],last=focusable.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});
+  mobile.addEventListener('change',()=>{shell.classList.remove('mobile-sidebar-open');$('.workspace').inert=false;$('#open-sidebar').setAttribute('aria-expanded',String(!mobile.matches&&!shell.classList.contains('sidebar-collapsed')));});
+  $('#open-sidebar').setAttribute('aria-expanded',String(!mobile.matches));
+  load();if(!active)newSession();input.value=active.draft||'';const starter=new URLSearchParams(location.search).get('q');if(starter){if(active.turns.length)newSession();input.value=starter.slice(0,2000);}render(active.turns.at(-1)?.id);sizeInput();
 })();

@@ -20,6 +20,13 @@ class ChatTests(unittest.TestCase):
    result=app.answer({'question':'What does it mean?','history':[{'role':'user','text':'Attachment?'},{'role':'assistant','text':'An earlier response'}]})
   self.assertEqual(result['sources'][0]['page'],12);self.assertIn('Attachment?',kb.retrieve.call_args.kwargs['retrievalQuery']['text']);self.assertNotIn('retrievalConfiguration',kb.retrieve.call_args.kwargs)
   request=model.converse.call_args.kwargs;self.assertIn('The book passage.',request['messages'][-1]['content'][0]['text']);self.assertEqual(request['messages'][0]['role'],'user');self.assertTrue(request['system'])
+ def test_answer_length_changes_generation_budget(self):
+  kb=Mock();model=Mock();kb.retrieve.return_value={'retrievalResults':[{'content':{'text':'A grounded book passage.'}}]};model.converse.return_value={'output':{'message':{'content':[{'text':'A supported reflection [1].'}]}}}
+  for mode,budget in [('brief',220),('balanced',550),('deep',1100)]:
+   app._hits.clear()
+   with patch.object(app,'client',side_effect=lambda name:kb if name=='bedrock-agent-runtime' else model):app.answer({'question':'How can I reflect?','mode':mode})
+   self.assertEqual(model.converse.call_args.kwargs['inferenceConfig']['maxTokens'],budget)
+  with self.assertRaises(app.RequestError):app.validate({'question':'hello','mode':'invalid'})
  def test_rate_limit(self):
   for _ in range(6):app.rate_limit('ip')
   with self.assertRaises(app.RequestError) as error:app.rate_limit('ip')

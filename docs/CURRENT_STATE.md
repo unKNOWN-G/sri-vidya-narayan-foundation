@@ -1,3 +1,11 @@
+# Conversation experience redesign · 2 December 2026
+
+- `src/ask-swamiji/chat.html`, `chat.css`, and `app.js` now provide a dedicated conversation workspace: rich teal navigation, saffron actions, a centred welcome composer, readable answer columns, a fixed conversation composer, searchable local history, edit/regenerate versions, retries, cancellation, export and deletion.
+- Inline citation buttons open a keyboard-accessible book-excerpt reader. Replies remain anchored at their beginning; moving up through history is respected. Mobile navigation uses a modal drawer; native dialogs manage source/search focus. Reduced motion and keyboard shortcuts are supported.
+- The browser retains up to 20 recent conversations, with at most 60 turns each. History and drafts are saved locally; the last three completed exchanges are sent to Bedrock for follow-ups. The UI discloses local storage. Existing backend daily limits and narrow IAM roles are unchanged.
+- Backend `mode` selects brief/thoughtful/deep answer budgets. Revised instructions favour a direct answer, short paragraphs and limited headings. The API returns a completed answer; the UI provides a waiting state and cancellation of the client request. Server generation may finish after client cancellation.
+- Desktop, 390px layout, local persistence, search, edit branching, regenerate, stop/draft retention, retry, source selection, and safe Markdown were reviewed through focused browser checks. See `services/spiritual-chat/docs/CHAT_UX.md` for references and scope.
+
 # Bhaja Govindam chat · 2 December 2026
 
 - `src/ask-swamiji/` contains the new landing page and separate chat, linked from the masthead. Uses the foundation photograph and local fonts, with safe Markdown formatting and expandable book passages.
