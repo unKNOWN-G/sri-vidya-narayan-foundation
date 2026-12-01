@@ -54,7 +54,7 @@ def public_target(reference, current, public_root, source=False):
         return current, unquote(parsed.fragment)
     if source:
         clean = route.lstrip("./")
-        if clean.startswith(("assets/", "content/")):
+        if current.parent == public_root and clean.startswith(("assets/", "content/")):
             target = ROOT / clean
         elif route.startswith("/"):
             target = ROOT / "src" / route.lstrip("/")

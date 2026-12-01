@@ -1,3 +1,9 @@
+# Bhaja Govindam chat · 2 December 2026
+
+- `src/ask-swamiji/` contains the new landing page and separate chat, linked from the masthead. Uses the foundation photograph and local fonts, with safe Markdown formatting and expandable book passages.
+- `services/spiritual-chat/` contains the Python Bedrock backend, focused tests, generated CloudFormation template and deployment helper. Original knowledge base and model remain in place.
+- Live local end-to-end Bedrock question succeeded. The approved scoped deployment policy and Lambda runtime role are now applied. AWS backend stack `bhaja-govindam-chat` completed deployment and `config.js` points to its public endpoint. The shared daily request cap is 200.
+
 # Latest interface update · 26 November 2026
 
 - Gallery strips use `src/media-scrubber.js`: dedicated touch events keep a 300ms hold alive through compatibility pointer cancellation, enlarging a complete-frame preview while hold-and-slide selects the main media in place. Edge holds scroll long strips; a normal drag only scrolls. Desktop hover shows a larger preview without selecting. Touch/mouse compatibility events are deduplicated; pinch zoom, taps, keyboard selection, cleanup and user-initiated players remain intact. Preview images use full photo sources instead of tiny thumbnails.
