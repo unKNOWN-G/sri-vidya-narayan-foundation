@@ -12,6 +12,7 @@ import {HELP,messageText,messageId,isAllowedMessage,mediaKind,sharedYouTubeItems
 import {freshDraft,advance,prompt,summary,restoreUpload,resumeDraft,MENU_VERSION} from './wizard.mjs';
 import {formatReply} from './reply-style.mjs';
 import {selectClientVersion} from './client-version.mjs';
+import {installOfflineRecovery} from './offline-recovery.mjs';
 
 process.umask(0o077);
 const exec=promisify(execFile),SERVICE=path.dirname(fileURLToPath(import.meta.url)),ROOT=path.resolve(SERVICE,'../..');
@@ -24,20 +25,24 @@ const STATE_FILE=path.join(PRIVATE,'state.json');
 const state=await readJSON(STATE_FILE,{config:{chatId:null,captureSince:0},draft:freshDraft(),seen:[],jobs:[]});
 resumeDraft(state.draft);
 let socket=null,connection='Not linked',qr=null,allowConnect=process.argv.includes('--connect'),stopping=false,intake=Promise.resolve(),publishing=Promise.resolve(),idleTimer,queueDepth=0,events=[],catalogAt=0,saveChain=Promise.resolve(),outboxChain=Promise.resolve(),resumedPrompt=false;
-const connectionDiagnostics={attempts:0,lastConnectedAt:null,lastDisconnect:null,clientVersion:null,versionSource:null};
+const connectionDiagnostics={attempts:0,lastConnectedAt:null,lastDisconnect:null,clientVersion:null,versionSource:null,protocolWarnings:{}};
+const intakeDiagnostics={groupMessages:0,ownMessages:0,otherSenders:0,botReplies:0,duplicates:0,filtered:0,lastSeenAt:null,lastPayloadTypes:[],lastStubType:null,lastStage:null,lastErrorCode:null,repliesQueued:0,repliesSent:0,replyFailures:0,pendingNotificationsReceived:false,rawGroupFrames:0,rawMessageFrames:0,upserts:0,otherGroupUpserts:0,offlineFrames:0};
 const CLIENT_VERSION_FILE=path.join(PRIVATE,'client-version.json');
-let connectInFlight=false,reconnectTimer=null;const rejectedVersions=[];
-const bindCode=randomBytes(4).toString('hex').toUpperCase(),seen=new Set(state.seen),logger=pino({level:'silent'});
+let connectInFlight=false,reconnectTimer=null,offlineRecovery=null;const rejectedVersions=[];
+const bindCode=randomBytes(4).toString('hex').toUpperCase(),seen=new Set(state.seen);
+const safeWarningNames=new Map([['failed to send initial passive iq','activationFailure'],['Failed to check/upload pre-keys during initialization','keySetupFailure'],['failed to run digest after login','keyDigestFailure'],['timed out waiting for message','queryTimeout'],['Buffer timeout reached, auto-flushing','bufferTimeout'],['Failed to create own LID session','ownKeySetupFailure'],['failed to decrypt message','decryptFailure'],['offline preview received','offlinePreview']]);
+const logger=pino({level:'info'},{write(line){try{const entry=JSON.parse(line),name=safeWarningNames.get(entry.msg);if(name){const previous=connectionDiagnostics.protocolWarnings[name];connectionDiagnostics.protocolWarnings[name]={count:(previous?.count||0)+1,statusCode:Number.isInteger(entry.err?.output?.statusCode)?entry.err.output.statusCode:null};}}catch{}}});
 const save=()=>{state.seen=[...seen];const snapshot=structuredClone(state);saveChain=saveChain.then(()=>writeJSON(STATE_FILE,snapshot));return saveChain;};
 async function drainOutbox(){
   while(socket&&state.config.chatId&&connection==='Connected'&&state.outbox?.length){
     const item=state.outbox[0];
-    try{await socket.sendMessage(state.config.chatId,{text:formatReply(item.text)},{messageId:item.id});state.outbox.shift();await save();}catch{return;}
+    try{await socket.sendMessage(state.config.chatId,{text:formatReply(item.text)},{messageId:item.id});intakeDiagnostics.repliesSent++;state.outbox.shift();await save();}catch{intakeDiagnostics.replyFailures++;return;}
   }
 }
 function flush(){outboxChain=outboxChain.then(drainOutbox).catch(()=>{});return outboxChain;}
 async function reply(text){
   if(!state.config.chatId)return;
+  intakeDiagnostics.repliesQueued++;
   const id=generateMessageIDV2(socket?.user?.id);state.outgoing??=[];state.outbox??=[];state.outgoing.push(id);state.outbox.push({id,text});await save();await flush();
 }
 async function loadCatalog(){if(Date.now()-catalogAt>60000){const {stdout}=await exec(PYTHON,[path.join(ROOT,'scripts/whatsapp_publish.py'),'--catalog'],{cwd:ROOT,maxBuffer:1024*1024});events=JSON.parse(stdout);catalogAt=Date.now();}return events;}
@@ -64,7 +69,7 @@ async function queueJob(job){
 function laterPrompt(){
   clearTimeout(idleTimer);idleTimer=setTimeout(async()=>{
     if(queueDepth){laterPrompt();return;}
-    intake=intake.then(async()=>{if(state.draft.items.length){await reply(prompt(state.draft,await loadCatalog()));await save();}}).catch(()=>reply('The items are saved. Send DONE to continue.'));
+    intake=intake.then(async()=>{if(state.draft.items.length){await reply(prompt(state.draft,await loadCatalog()));intakeDiagnostics.lastStage='menu-queued';await save();}}).catch(()=>reply('The items are saved. Send DONE to continue.'));
   },5000);
 }
 async function receive(message){
@@ -76,8 +81,9 @@ async function receive(message){
     }
     return;
   }
-  if(!isAllowedMessage(message,state.config))return;
-  const id=messageId(message);if(seen.has(id))return;
+  if(!isAllowedMessage(message,state.config)){intakeDiagnostics.filtered++;intakeDiagnostics.lastStage='filtered';return;}
+  const id=messageId(message);if(seen.has(id)){intakeDiagnostics.duplicates++;intakeDiagnostics.lastStage='duplicate';return;}
+  intakeDiagnostics.lastStage='processing';
   const m=message.message||{},kind=mediaKind(message),forwarded=Boolean(m.extendedTextMessage?.contextInfo?.isForwarded||m.extendedTextMessage?.contextInfo?.forwardingScore);
   const links=sharedYouTubeItems(text);
   if(state.draft.revisionOf&&(kind||links.length||forwarded||/^message\s+/i.test(text))){await reply('PUBLISH this edit, or CLEAR to start another event.');return;}
@@ -85,12 +91,13 @@ async function receive(message){
     if(state.draft.items.length>=200){await reply('This event already has 200 items. Finish it before forwarding another set.');return;}
     const max=kind==='photo'?20*1024*1024:250*1024*1024;
     if(!state.draft.items.length&&!state.draft.receiving){state.draft.receiving=true;await save();await reply('Receiving files… Send DONE when ready.');}
+    intakeDiagnostics.lastStage='downloading';
     const stream=await downloadMediaMessage(message,'stream',{}, {logger,reuploadRequest:socket.updateMediaMessage});
     const destination=path.join(ORIGINALS,id+'.bin'),temp=destination+'.tmp';const file=await fs.open(temp,'w',0o600);let size=0;
     let complete=false;
     try{for await(const piece of stream){size+=piece.length;if(size>max)throw new Error('This file is too large. Use a YouTube link for long recordings.');await file.write(piece);}complete=true;}finally{await file.close();if(!complete){stream.destroy();await fs.unlink(temp).catch(()=>{});}}
     await fs.rename(temp,destination);
-    state.draft.items.push({kind,file:id+'.bin',caption:(m.imageMessage?.caption||m.videoMessage?.caption||'').slice(0,1500)});seen.add(id);await save();laterPrompt();return;
+    state.draft.items.push({kind,file:id+'.bin',caption:(m.imageMessage?.caption||m.videoMessage?.caption||'').slice(0,1500)});seen.add(id);intakeDiagnostics.lastStage='media-saved';await save();laterPrompt();return;
   }
   if(links.length){
     if(state.draft.items.length+links.length>200)throw new Error('Finish this event before sending more links.');
@@ -104,7 +111,7 @@ async function receive(message){
     if(state.draft.items.length>=200)throw new Error('Finish this event before sending more messages.');
     state.draft.items.push({kind:'message',text:body});seen.add(id);await save();laterPrompt();return;
   }
-  seen.add(id);clearTimeout(idleTimer);
+  seen.add(id);if(!['help','status','retry'].includes(command?.kind))clearTimeout(idleTimer);
   if(['edit','redo'].includes(command?.kind)&&!state.draft.items.length){
     const previous=[...state.jobs].reverse().find(j=>j.state==='published');
     if(!previous){await save();await reply('No published upload yet. Forward files, or RETRY a failed upload.');return;}
@@ -147,15 +154,19 @@ async function connect(){
   catch {connection='Waiting for WhatsApp client version';scheduleReconnect();return;}
   connectionDiagnostics.clientVersion=selected.version;connectionDiagnostics.versionSource=selected.source;
   socket=makeWASocket({version:selected.version,auth,logger,markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,emitOwnEvents:false,browser:['Foundation Website Companion','Chrome','1.0.0']});
+  offlineRecovery=installOfflineRecovery(socket);
+  socket.ws.on('CB:message',node=>{intakeDiagnostics.rawMessageFrames++;if(state.config.chatId&&[node.attrs?.from,node.attrs?.to,node.attrs?.recipient].includes(state.config.chatId))intakeDiagnostics.rawGroupFrames++;});
+  socket.ws.on('CB:ib,,offline',()=>{intakeDiagnostics.offlineFrames++;});
   socket.ev.on('creds.update',saveCreds);
   socket.ev.on('connection.update',async update=>{
+    if(update.receivedPendingNotifications!==undefined)intakeDiagnostics.pendingNotificationsReceived=update.receivedPendingNotifications;
     if(update.qr){qr=await QRCode.toDataURL(update.qr);connection='Scan the QR code';}
     if(update.connection==='open'){
       connection='Connected';rejectedVersions.length=0;clearTimeout(reconnectTimer);await writeJSON(CLIENT_VERSION_FILE,{version:selected.version,connectedAt:new Date().toISOString()});connectionDiagnostics.lastConnectedAt=new Date().toISOString();qr=null;console.log('WhatsApp companion connected. No chat content is logged.');void flush();
       if(!resumedPrompt){resumedPrompt=true;intake=intake.then(async()=>{
         const styleChanged=state.replyStyleVersion!=='assistant-monospace-v1';
         if(styleChanged){state.replyStyleVersion='assistant-monospace-v1';await save();}
-        if(state.draft.items.length){await reply(prompt(state.draft,await loadCatalog()));await save();}
+        if(state.draft.items.length){await reply(prompt(state.draft,await loadCatalog()));intakeDiagnostics.lastStage='menu-queued';await save();}
         else if(styleChanged)await reply('Assistant replies now use this distinct text style, so they are easier to recognise. Your typed messages stay unchanged.');
       }).catch(()=>{});}
     }
@@ -172,10 +183,19 @@ async function connect(){
   });
   socket.ev.on('messages.upsert',({messages})=>{
     for(const message of messages){
-      if(message.key?.fromMe!==true||state.outgoing?.includes(message.key?.id))continue;
-      if(state.config.chatId&&message.key.remoteJid!==state.config.chatId)continue;
+      intakeDiagnostics.upserts++;
+      if(state.config.chatId&&message.key?.remoteJid!==state.config.chatId&&message.key?.remoteJid?.endsWith('@g.us'))intakeDiagnostics.otherGroupUpserts++;
+      if(state.config.chatId&&message.key?.remoteJid!==state.config.chatId)continue;
+      if(state.config.chatId){
+        intakeDiagnostics.groupMessages++;intakeDiagnostics.lastSeenAt=new Date().toISOString();
+        if(message.key?.fromMe===true){intakeDiagnostics.ownMessages++;intakeDiagnostics.lastPayloadTypes=Object.keys(message.message||{}).filter(key=>/^[a-zA-Z]{1,45}$/.test(key));intakeDiagnostics.lastStubType=Number.isInteger(message.messageStubType)?message.messageStubType:null;}
+        else intakeDiagnostics.otherSenders++;
+      }
+      if(message.key?.fromMe!==true)continue;
+      if(state.outgoing?.includes(message.key?.id)){intakeDiagnostics.botReplies++;continue;}
       if(!state.config.chatId&&!message.key.remoteJid?.endsWith('@g.us'))continue;
-      queueDepth++;intake=intake.then(()=>receive(message)).catch(async e=>{if(state.config.chatId===message.key?.remoteJid&&message.key?.fromMe===true)await reply('This item needs attention. '+(/large|shorter|200|name|caption|section|Choose|Use /.test(e.message)&&!e.message.includes('/Users/')?e.message:'The pending items are saved. Send DONE to continue.'));}).finally(()=>{queueDepth--;});
+      intakeDiagnostics.lastStage='queued';
+      queueDepth++;intake=intake.then(()=>receive(message)).catch(async e=>{intakeDiagnostics.lastStage='failed';intakeDiagnostics.lastErrorCode=/^[A-Z_]{2,60}$/.test(e.code||'')?e.code:'INTAKE_ERROR';if(state.config.chatId===message.key?.remoteJid&&message.key?.fromMe===true)await reply('This item needs attention. '+(/large|shorter|200|name|caption|section|Choose|Use /.test(e.message)&&!e.message.includes('/Users/')?e.message:'The pending items are saved. Send DONE to continue.'));}).finally(()=>{queueDepth--;});
     }
   });
   } finally {connectInFlight=false;}
@@ -185,7 +205,7 @@ const setupHTML=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name
 const server=createServer((request,response)=>{
   if(request.headers.host!==`127.0.0.1:${PORT}`){response.writeHead(403);response.end();return;}
   response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');response.setHeader('Referrer-Policy','no-referrer');
-  if(request.url==='/health'&&request.method==='GET'){response.setHeader('Content-Type','application/json');response.end(JSON.stringify({connection,qrReady:Boolean(qr),groupLinked:Boolean(state.config.chatId),pendingItems:state.draft.items.length,menuVersion:MENU_VERSION,replyStyle:'assistant-monospace-v1',youtubeLinks:'generic-message-v2',connectionDiagnostics}));return;}
+  if(request.url==='/health'&&request.method==='GET'){response.setHeader('Content-Type','application/json');response.end(JSON.stringify({connection,qrReady:Boolean(qr),groupLinked:Boolean(state.config.chatId),pendingItems:state.draft.items.length,menuVersion:MENU_VERSION,replyStyle:'assistant-monospace-v1',youtubeLinks:'generic-message-v2',connectionDiagnostics,intakeDiagnostics,queueDepth,eventBuffering:socket?.ev.isBuffering()||false,receiveReady:connection==='Connected'&&intakeDiagnostics.pendingNotificationsReceived&&!socket?.ev.isBuffering(),offlineRecovery:offlineRecovery?.stats||null}));return;}
   if(request.url==='/'&&request.method==='GET'){response.setHeader('Content-Type','text/html; charset=utf-8');response.end(setupHTML);return;}
   if(request.url==='/api/state'&&request.method==='GET'&&request.headers['x-setup-key']===WEB_KEY){response.setHeader('Content-Type','application/json');response.end(JSON.stringify({connection,qr,started:allowConnect,linked:Boolean(state.config.chatId)}));return;}
   response.writeHead(404);response.end();
@@ -194,4 +214,4 @@ server.listen(PORT,'127.0.0.1',()=>console.log(`Private setup: ${ORIGIN}. WhatsA
 server.on('error',()=>{console.error('The private setup port is already in use. Stop the other companion before starting again.');process.exit(1);});
 if(allowConnect)await connect();
 for(const j of state.jobs)if(['queued','publishing'].includes(j.state))enqueue(j.id);
-process.on('SIGTERM',()=>{stopping=true;clearTimeout(idleTimer);clearTimeout(reconnectTimer);socket?.end(new Error('Stopped by owner'));server.close(()=>process.exit(0));});
+process.on('SIGTERM',()=>{stopping=true;offlineRecovery?.stop();clearTimeout(idleTimer);clearTimeout(reconnectTimer);socket?.end(new Error('Stopped by owner'));server.close(()=>process.exit(0));});
