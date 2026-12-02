@@ -2,6 +2,10 @@
 
 ## Status
 
+**Connection recovery verified on 2 December 2026.** The installed Baileys package advertised WhatsApp Web revision `2.3000.1043857760`. WhatsApp rejected the existing linked session with status 405 before messages could arrive. Normal HTTPS reachability worked. Changing only the advertised revision to the live `2.3000.1056889660` restored the same account connection on the first attempt, without resetting credentials or linking again.
+
+The bridge now resolves the current revision from WhatsApp's public service-worker metadata with a 12-second timeout. It saves a revision only after a successful connection, uses that last connected revision if metadata is unavailable, and excludes revisions rejected with 405 for the current process. Reconnect attempts are serialized and use a single 30-second timer. `/health` reports the selected revision/source and safe disconnect codes; chat content, account identifiers and credentials remain excluded. The recovery check verified connectivity; a new phone-origin photo is still needed to verify fresh intake after this outage.
+
 **Live and verified on 27 November 2026.** The owner approved linking/background operation, scanned the QR and bound the dedicated upload group. The owner then forwarded 10 photographs, completed the guided section/event/caption review and replied PUBLISH. “Hayagreeva Swamy Temple Visit, Tirumala” was published successfully under Devotion and Celebration.
 
 - Live event: https://unknown-g.github.io/sri-vidya-narayan-foundation/#/event/whatsapp-59025070-c4f4-4274-98d4-7ac9bfbda191

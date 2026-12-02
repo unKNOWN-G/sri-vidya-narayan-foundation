@@ -5,12 +5,13 @@ import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import makeWASocket,{useMultiFileAuthState,downloadMediaMessage,DisconnectReason,generateMessageIDV2} from '@whiskeysockets/baileys';
+import makeWASocket,{useMultiFileAuthState,downloadMediaMessage,DisconnectReason,generateMessageIDV2,fetchLatestWaWebVersion,DEFAULT_CONNECTION_CONFIG} from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import {HELP,messageText,messageId,isAllowedMessage,mediaKind,sharedYouTubeItems,parseCommand} from './commands.mjs';
 import {freshDraft,advance,prompt,summary,restoreUpload,resumeDraft,MENU_VERSION} from './wizard.mjs';
 import {formatReply} from './reply-style.mjs';
+import {selectClientVersion} from './client-version.mjs';
 
 process.umask(0o077);
 const exec=promisify(execFile),SERVICE=path.dirname(fileURLToPath(import.meta.url)),ROOT=path.resolve(SERVICE,'../..');
@@ -23,6 +24,9 @@ const STATE_FILE=path.join(PRIVATE,'state.json');
 const state=await readJSON(STATE_FILE,{config:{chatId:null,captureSince:0},draft:freshDraft(),seen:[],jobs:[]});
 resumeDraft(state.draft);
 let socket=null,connection='Not linked',qr=null,allowConnect=process.argv.includes('--connect'),stopping=false,intake=Promise.resolve(),publishing=Promise.resolve(),idleTimer,queueDepth=0,events=[],catalogAt=0,saveChain=Promise.resolve(),outboxChain=Promise.resolve(),resumedPrompt=false;
+const connectionDiagnostics={attempts:0,lastConnectedAt:null,lastDisconnect:null,clientVersion:null,versionSource:null};
+const CLIENT_VERSION_FILE=path.join(PRIVATE,'client-version.json');
+let connectInFlight=false,reconnectTimer=null;const rejectedVersions=[];
 const bindCode=randomBytes(4).toString('hex').toUpperCase(),seen=new Set(state.seen),logger=pino({level:'silent'});
 const save=()=>{state.seen=[...seen];const snapshot=structuredClone(state);saveChain=saveChain.then(()=>writeJSON(STATE_FILE,snapshot));return saveChain;};
 async function drainOutbox(){
@@ -126,17 +130,28 @@ async function receive(message){
   const answer=['back','edit','redo','done'].includes(command?.kind)?command.kind:text;
   const action=advance(state.draft,answer,catalog);if(action.publish)await queueJob(action.publish);else{await save();await reply(action.reply);}
 }
+function scheduleReconnect(){
+  clearTimeout(reconnectTimer);
+  if(!stopping&&allowConnect)reconnectTimer=setTimeout(()=>connect().catch(()=>{connection='Connection needs attention';scheduleReconnect();}),30000);
+}
 async function connect(){
-  if(stopping||socket&&['Connecting','Connected','Scan the QR code'].includes(connection))return;
+  if(stopping||connectInFlight||socket&&['Connecting','Connected','Scan the QR code'].includes(connection))return;
+  connectInFlight=true;
+  try {
   const authDir=path.join(PRIVATE,'auth');await fs.mkdir(authDir,{recursive:true,mode:0o700});
   const {state:auth,saveCreds}=await useMultiFileAuthState(authDir);
-  connection='Connecting';
-  socket=makeWASocket({auth,logger,markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,emitOwnEvents:false,browser:['Foundation Website Companion','Chrome','1.0.0']});
+  connection='Connecting';connectionDiagnostics.attempts++;
+  const cached=await readJSON(CLIENT_VERSION_FILE,null).catch(()=>null);
+  let selected;
+  try { selected=await selectClientVersion({fetchVersion:()=>fetchLatestWaWebVersion({signal:AbortSignal.timeout(12000)}),cachedVersion:cached?.version,bundledVersion:DEFAULT_CONNECTION_CONFIG.version,rejectedVersions}); }
+  catch {connection='Waiting for WhatsApp client version';scheduleReconnect();return;}
+  connectionDiagnostics.clientVersion=selected.version;connectionDiagnostics.versionSource=selected.source;
+  socket=makeWASocket({version:selected.version,auth,logger,markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,emitOwnEvents:false,browser:['Foundation Website Companion','Chrome','1.0.0']});
   socket.ev.on('creds.update',saveCreds);
   socket.ev.on('connection.update',async update=>{
     if(update.qr){qr=await QRCode.toDataURL(update.qr);connection='Scan the QR code';}
     if(update.connection==='open'){
-      connection='Connected';qr=null;console.log('WhatsApp companion connected. No chat content is logged.');void flush();
+      connection='Connected';rejectedVersions.length=0;clearTimeout(reconnectTimer);await writeJSON(CLIENT_VERSION_FILE,{version:selected.version,connectedAt:new Date().toISOString()});connectionDiagnostics.lastConnectedAt=new Date().toISOString();qr=null;console.log('WhatsApp companion connected. No chat content is logged.');void flush();
       if(!resumedPrompt){resumedPrompt=true;intake=intake.then(async()=>{
         const styleChanged=state.replyStyleVersion!=='assistant-monospace-v1';
         if(styleChanged){state.replyStyleVersion='assistant-monospace-v1';await save();}
@@ -145,9 +160,14 @@ async function connect(){
       }).catch(()=>{});}
     }
     if(update.connection==='close'){
-      const code=update.lastDisconnect?.error?.output?.statusCode;socket=null;qr=null;
+      const error=update.lastDisconnect?.error,code=error?.output?.statusCode;socket=null;qr=null;
+      const transportCode=/^[A-Z_]{2,60}$/.test(error?.data?.code||'')?error.data.code:null;
+      const reason=String(error?.message||'').match(/^(?:Connection (?:Failure|Closed|Terminated(?: by Server)?|was lost)|Stream Errored \([a-zA-Z_ -]+\)|WebSocket Error \(Unexpected server response: \d{3}\)|Timed Out)$/)?.[0]||'Connection closed';
+      connectionDiagnostics.lastDisconnect={at:new Date().toISOString(),code:Number.isInteger(code)?code:null,transportCode,reason};
+      console.error('WhatsApp connection:',JSON.stringify(connectionDiagnostics.lastDisconnect));
       connection=code===DisconnectReason.loggedOut?'Link expired — relink on this Mac':code===403?'WhatsApp access was refused — review the account/network settings':'Reconnecting';
-      if(![DisconnectReason.loggedOut,403].includes(code)&&!stopping&&allowConnect)setTimeout(()=>connect().catch(()=>{connection='Connection needs attention';}),15000);
+      if(code===405)rejectedVersions.push(selected.version);
+      if(![DisconnectReason.loggedOut,403].includes(code))scheduleReconnect();
     }
   });
   socket.ev.on('messages.upsert',({messages})=>{
@@ -158,13 +178,14 @@ async function connect(){
       queueDepth++;intake=intake.then(()=>receive(message)).catch(async e=>{if(state.config.chatId===message.key?.remoteJid&&message.key?.fromMe===true)await reply('This item needs attention. '+(/large|shorter|200|name|caption|section|Choose|Use /.test(e.message)&&!e.message.includes('/Users/')?e.message:'The pending items are saved. Send DONE to continue.'));}).finally(()=>{queueDepth--;});
     }
   });
+  } finally {connectInFlight=false;}
 }
 
 const setupHTML=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Foundation · WhatsApp gateway</title><style>body{margin:0;background:#faf5eb;color:#342a20;font:17px/1.6 system-ui}main{max-width:780px;margin:5vh auto;padding:28px}h1{font:clamp(35px,5vw,55px)/1.1 Georgia;margin:20px 0}small{letter-spacing:3px;color:#82613a}section{background:#fffdf8;border-radius:24px;padding:28px;margin:24px 0}button{background:#684a2e;color:white;border:0;border-radius:20px;padding:14px 24px;font:inherit}#qr{max-width:280px;width:100%;display:none}code{background:#f1e7d5;padding:8px;border-radius:8px;display:inline-block}p{max-width:64ch}.muted{color:#776956}</style><main><small>SRI VIDYA NARAYAN FOUNDATION</small><h1>From your WhatsApp.<br>To Swamiji’s website.</h1><p>Forward a set of photos, videos, audio, YouTube links or messages. Choose the section and event. Reply <b>PUBLISH</b> to publish.</p><section><strong id="connection">Checking setup…</strong><p id="notice">Account linking has not started. No WhatsApp messages are being read.</p><img id="qr" alt="WhatsApp linked-device QR code"><p id="bind" hidden>After linking, send this from your own number in the dedicated upload group:<br><code>WEBSITE LINK ${bindCode}</code></p><p id="linked" hidden>Your dedicated upload group is connected. Other chats and other people’s messages are ignored.</p></section><p class="muted">Free local companion. The Mac must stay awake and online. This uses the unofficial Baileys library, not Meta’s business API; WhatsApp can restrict or break this integration. Authentication and original files stay private on this Mac. Only an explicit upload/publish command releases selected content to the public website.</p></main><script>async function refresh(){try{const r=await fetch('/api/state',{headers:{'X-Setup-Key':'${WEB_KEY}'}}),s=await r.json();document.querySelector('#connection').textContent=s.connection;document.querySelector('#notice').textContent=s.started?'On your phone: WhatsApp → Settings → Linked devices → Link a device. Scan this code on the Mac.':'Awaiting your one-time linking approval. No account is connected.';const q=document.querySelector('#qr');q.style.display=s.qr?'block':'none';if(s.qr)q.src=s.qr;document.querySelector('#bind').hidden=!s.started||s.linked;document.querySelector('#linked').hidden=!s.linked;if(s.linked)document.querySelector('#notice').textContent='Forward one event at a time in the upload group. The guided questions appear there.';}catch{}setTimeout(refresh,2000)}refresh()</script></html>`;
 const server=createServer((request,response)=>{
   if(request.headers.host!==`127.0.0.1:${PORT}`){response.writeHead(403);response.end();return;}
   response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');response.setHeader('Referrer-Policy','no-referrer');
-  if(request.url==='/health'&&request.method==='GET'){response.setHeader('Content-Type','application/json');response.end(JSON.stringify({connection,qrReady:Boolean(qr),groupLinked:Boolean(state.config.chatId),pendingItems:state.draft.items.length,menuVersion:MENU_VERSION,replyStyle:'assistant-monospace-v1',youtubeLinks:'generic-message-v2'}));return;}
+  if(request.url==='/health'&&request.method==='GET'){response.setHeader('Content-Type','application/json');response.end(JSON.stringify({connection,qrReady:Boolean(qr),groupLinked:Boolean(state.config.chatId),pendingItems:state.draft.items.length,menuVersion:MENU_VERSION,replyStyle:'assistant-monospace-v1',youtubeLinks:'generic-message-v2',connectionDiagnostics}));return;}
   if(request.url==='/'&&request.method==='GET'){response.setHeader('Content-Type','text/html; charset=utf-8');response.end(setupHTML);return;}
   if(request.url==='/api/state'&&request.method==='GET'&&request.headers['x-setup-key']===WEB_KEY){response.setHeader('Content-Type','application/json');response.end(JSON.stringify({connection,qr,started:allowConnect,linked:Boolean(state.config.chatId)}));return;}
   response.writeHead(404);response.end();
@@ -173,4 +194,4 @@ server.listen(PORT,'127.0.0.1',()=>console.log(`Private setup: ${ORIGIN}. WhatsA
 server.on('error',()=>{console.error('The private setup port is already in use. Stop the other companion before starting again.');process.exit(1);});
 if(allowConnect)await connect();
 for(const j of state.jobs)if(['queued','publishing'].includes(j.state))enqueue(j.id);
-process.on('SIGTERM',()=>{stopping=true;clearTimeout(idleTimer);socket?.end(new Error('Stopped by owner'));server.close(()=>process.exit(0));});
+process.on('SIGTERM',()=>{stopping=true;clearTimeout(idleTimer);clearTimeout(reconnectTimer);socket?.end(new Error('Stopped by owner'));server.close(()=>process.exit(0));});
