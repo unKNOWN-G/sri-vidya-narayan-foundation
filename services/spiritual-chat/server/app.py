@@ -84,7 +84,7 @@ def answer(data, ip='local'):
     mode = data.get('mode', 'brief')
     passage_limit = 5 if mode == 'deep' else 3
     retrieval_started = time.perf_counter()
-    response = client('bedrock-agent-runtime').retrieve(knowledgeBaseId=KB_ID,retrievalQuery={'text':query},retrievalConfiguration={'managedSearchConfiguration':{'numberOfResults':passage_limit}})
+    response = client('bedrock-agent-runtime').retrieve(knowledgeBaseId=KB_ID,retrievalQuery={'text':query})
     retrieval_ms = round((time.perf_counter() - retrieval_started) * 1000)
     passages = [x for x in response.get('retrievalResults',[]) if x.get('content',{}).get('text','').strip()][:passage_limit]
     if not passages:

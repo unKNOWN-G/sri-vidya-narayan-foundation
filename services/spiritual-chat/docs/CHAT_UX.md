@@ -34,4 +34,4 @@ Seven backend tests include answer-mode bounds and invalid modes. Four browser s
 
 ## Response speed
 
-Brief is the new default; an existing saved choice remains in effect. Brief and thoughtful modes retrieve three ranked passages using managedSearchConfiguration. Deep mode retrieves five. Context is bounded to 10k, 16k and 24k characters respectively. Phase timings and token counts are logged without question text. The buffered API still returns the full answer at completion.
+Brief is the new default; an existing saved choice remains in effect. Brief and thoughtful modes send the top three retrieved passages to the model; deep mode sends five. Retrieval uses the knowledge base defaults for compatibility with AWS’s bundled SDK. Context is bounded to 10k, 16k and 24k characters respectively. Phase timings and token counts are logged without question text. The buffered API still returns the full answer at completion.

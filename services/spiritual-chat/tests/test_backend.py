@@ -18,15 +18,15 @@ class ChatTests(unittest.TestCase):
   kb=Mock();model=Mock();kb.retrieve.return_value={'retrievalResults':[{'content':{'text':'The book passage.'},'metadata':{'x-amz-bedrock-kb-document-page-number':12}}]};model.converse.return_value={'output':{'message':{'content':[{'text':'**A reflection** [1]'}]}}}
   with patch.object(app,'client',side_effect=lambda name:kb if name=='bedrock-agent-runtime' else model):
    result=app.answer({'question':'What does it mean?','history':[{'role':'user','text':'Attachment?'},{'role':'assistant','text':'An earlier response'}]})
-  self.assertEqual(result['sources'][0]['page'],12);self.assertIn('Attachment?',kb.retrieve.call_args.kwargs['retrievalQuery']['text']);self.assertEqual(kb.retrieve.call_args.kwargs['retrievalConfiguration'],{'managedSearchConfiguration':{'numberOfResults':3}})
+  self.assertEqual(result['sources'][0]['page'],12);self.assertIn('Attachment?',kb.retrieve.call_args.kwargs['retrievalQuery']['text']);self.assertNotIn('retrievalConfiguration',kb.retrieve.call_args.kwargs)
   request=model.converse.call_args.kwargs;self.assertIn('The book passage.',request['messages'][-1]['content'][0]['text']);self.assertEqual(request['messages'][0]['role'],'user');self.assertTrue(request['system'])
  def test_answer_length_changes_generation_budget(self):
-  kb=Mock();model=Mock();kb.retrieve.return_value={'retrievalResults':[{'content':{'text':'A grounded book passage.'}}]};model.converse.return_value={'output':{'message':{'content':[{'text':'A supported reflection [1].'}]}}}
+  kb=Mock();model=Mock();kb.retrieve.return_value={'retrievalResults':[{'content':{'text':f'Grounded book passage {i}.'}} for i in range(5)]};model.converse.return_value={'output':{'message':{'content':[{'text':'A supported reflection [1].'}]}}}
   for mode,budget in [('brief',220),('balanced',550),('deep',1100)]:
    app._hits.clear()
-   with patch.object(app,'client',side_effect=lambda name:kb if name=='bedrock-agent-runtime' else model):app.answer({'question':'How can I reflect?','mode':mode})
+   with patch.object(app,'client',side_effect=lambda name:kb if name=='bedrock-agent-runtime' else model):result=app.answer({'question':'How can I reflect?','mode':mode})
    self.assertEqual(model.converse.call_args.kwargs['inferenceConfig']['maxTokens'],budget)
-   self.assertEqual(kb.retrieve.call_args.kwargs['retrievalConfiguration']['managedSearchConfiguration']['numberOfResults'],5 if mode=='deep' else 3)
+   self.assertEqual(len(result['sources']),5 if mode=='deep' else 3)
   with self.assertRaises(app.RequestError):app.validate({'question':'hello','mode':'invalid'})
  def test_rate_limit(self):
   for _ in range(6):app.rate_limit('ip')
