@@ -10,7 +10,7 @@
   "credit": "Original media shared by the foundation.",
   "note": "",
   "counts": {
-    "photos": 2
+    "photos": 4
   },
   "media": [
     {
@@ -31,10 +31,33 @@
       "src": "assets/media/his-holiness/archival-portrait/updates/a868149b-68cb-45c5-b260-58a2b77ba983/photo-01.webp",
       "thumb": "assets/media/his-holiness/archival-portrait/updates/a868149b-68cb-45c5-b260-58a2b77ba983/photo-01.thumb.webp",
       "uploadHash": "4fa36367ec22dad356e310a3d39d1ccebd5774341ab7cf327144f63a40968091"
+    },
+    {
+      "type": "photo",
+      "title": "An earlier portrait of Sri Swamiji — photograph 1",
+      "caption": "An earlier portrait of Sri Swamiji",
+      "src": "assets/media/his-holiness/archival-portrait/whatsapp/8df8c26a-a4ba-4a40-aecc-60a8a719ff13/item-001.webp",
+      "thumb": "assets/media/his-holiness/archival-portrait/whatsapp/8df8c26a-a4ba-4a40-aecc-60a8a719ff13/item-001.thumb.webp",
+      "alt": "An earlier portrait of Sri Swamiji — photograph 1",
+      "uploadHash": "bb651e87a65e5a6f800460eae8016bd1bf900060c86b131995182678fb47f7f5",
+      "id": "archival-portrait-8df8c26a-a4ba-4a40-aecc-60a8a719ff13-0"
+    },
+    {
+      "type": "photo",
+      "title": "An earlier portrait of Sri Swamiji — photograph 2",
+      "caption": "An earlier portrait of Sri Swamiji",
+      "src": "assets/media/his-holiness/archival-portrait/whatsapp/8df8c26a-a4ba-4a40-aecc-60a8a719ff13/item-002.webp",
+      "thumb": "assets/media/his-holiness/archival-portrait/whatsapp/8df8c26a-a4ba-4a40-aecc-60a8a719ff13/item-002.thumb.webp",
+      "alt": "An earlier portrait of Sri Swamiji — photograph 2",
+      "uploadHash": "36b2c0ce2a62dac32248ca1b82e1d2a21fd35e6a363b0177e2c05f149e904372",
+      "id": "archival-portrait-8df8c26a-a4ba-4a40-aecc-60a8a719ff13-1"
     }
   ],
   "coverPosition": "50% 14%",
   "uploadBatchIds": [
     "a868149b-68cb-45c5-b260-58a2b77ba983"
+  ],
+  "whatsappJobIds": [
+    "8df8c26a-a4ba-4a40-aecc-60a8a719ff13"
   ]
 }
