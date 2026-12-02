@@ -31,3 +31,7 @@ These references informed this implementation’s interaction choices; it is a c
 ## Verification
 
 Seven backend tests include answer-mode bounds and invalid modes. Four browser security/formatting checks pass. A deterministic QA server, excluded from the public build, was used to test failure/retry, cancellation races, local persistence, search, edit versions and citation selection. Real Bedrock answers were separately checked. Desktop and 390px phone views were visually reviewed with no horizontal overflow.
+
+## Response speed
+
+Brief is the new default; an existing saved choice remains in effect. Brief and thoughtful modes retrieve three ranked passages using managedSearchConfiguration. Deep mode retrieves five. Context is bounded to 10k, 16k and 24k characters respectively. Phase timings and token counts are logged without question text. The buffered API still returns the full answer at completion.

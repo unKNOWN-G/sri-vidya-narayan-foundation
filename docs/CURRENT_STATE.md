@@ -1,3 +1,10 @@
+# Response latency · 2 December 2026
+
+- Measured a public balanced answer at 7.65 seconds. Direct service timing separated retrieval (~2.2 seconds) and generation/network (~5 seconds). Recent Lambda executions were ~4.8–5.6 seconds; cold start was ~0.25 seconds.
+- Brief is now the default for new visitors and API callers without a mode. Existing visitor selections are preserved. Brief/thoughtful retrieve three ranked passages using the managed knowledge base configuration; deep retains five. Context caps are 10k/16k/24k characters respectively.
+- The same diagnostic question returned 94 words in 5.24 seconds with the new default, versus 185 words in 7.37 seconds for the earlier direct balanced test. These single samples compare the user-facing defaults and are not a latency guarantee.
+- Backend logs now record phase durations and token counts without question or answer text. Responses still arrive as complete JSON; streaming requires a separate runtime/API change.
+
 # Conversation experience redesign · 2 December 2026
 
 - `src/ask-swamiji/chat.html`, `chat.css`, and `app.js` now provide a dedicated conversation workspace: rich teal navigation, saffron actions, a centred welcome composer, readable answer columns, a fixed conversation composer, searchable local history, edit/regenerate versions, retries, cancellation, export and deletion.
