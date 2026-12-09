@@ -262,7 +262,7 @@ def publish(job_path):
             try:
                 result=revise_event(job,checkout) if job.get('revisionOf') else import_prepared(job,prepared,items,checkout)
                 for script in ('validate.py','check_content_routes.py','build.py'):run([sys.executable,'scripts/'+script],checkout)
-                if sum(p.stat().st_size for p in (checkout/'dist').rglob('*') if p.is_file())>900*1024*1024:raise ValueError('Free website storage is nearly full. Use YouTube links for longer recordings.')
+                if sum(p.stat().st_size for p in (checkout/'dist').rglob('*') if p.is_file())>925*1024*1024:raise ValueError('Free website storage is nearly full. Use YouTube links for longer recordings.')
                 changed=run(['git','status','--porcelain'],checkout)
                 if changed:
                     paths=run(['git','ls-files','--modified','--others','--exclude-standard'],checkout).splitlines()

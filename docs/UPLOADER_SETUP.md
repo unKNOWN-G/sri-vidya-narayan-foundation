@@ -68,7 +68,7 @@ Once all secrets are present and the uploader is accessible through an approved 
 - Repeated batch imports are idempotent. Appending preserves the occasion's title, date and cover, and skips photographs previously imported through this uploader with the same prepared-image hash. Historical source photographs imported before this uploader may not have matching hashes.
 - Education uploads add the required school profile and never create contribution records or infer a donation amount. Dates come only from the optional explicit field.
 - One upload job at a time shares the existing `github-pages` deployment lock. The prior site stays live until deployment succeeds. Timed-out or failed work can be retried without creating another occasion. A failed deployment after a successful source commit requires a retry of deployment, not duplicate content.
-- Every upload runs source validation, the independent route checker and the existing build. A 900 MiB generated-site guard runs before committing or pushing. A non-fast-forward Git push fails rather than overwriting another editor's work.
+- Every upload runs source validation, the independent route checker and the existing build. A 925 MiB generated-site guard runs before committing or pushing. A non-fast-forward Git push fails rather than overwriting another editor's work.
 
 ## Cost controls and maintenance
 

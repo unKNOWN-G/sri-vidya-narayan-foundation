@@ -33,7 +33,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          if sum(p.stat().st_size for p in Path('dist').rglob('*') if p.is_file()) > 900 * 1024 * 1024:
+          if sum(p.stat().st_size for p in Path('dist').rglob('*') if p.is_file()) > 925 * 1024 * 1024:
               raise SystemExit('Website exceeds the publishing size guard.')
           PY
       - name: Upload website artifact

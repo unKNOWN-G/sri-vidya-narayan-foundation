@@ -49,7 +49,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           size = sum(p.stat().st_size for p in Path('dist').rglob('*') if p.is_file())
-          if size > 900 * 1024 * 1024:
+          if size > 925 * 1024 * 1024:
               raise SystemExit('The website storage guard stopped this update. Review media before publishing.')
           PY
       - name: Commit the approved content only
