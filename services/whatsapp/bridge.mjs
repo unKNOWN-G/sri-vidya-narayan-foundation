@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import makeWASocket,{useMultiFileAuthState,downloadMediaMessage,DisconnectReason,generateMessageIDV2,fetchLatestWaWebVersion,DEFAULT_CONNECTION_CONFIG} from '@whiskeysockets/baileys';
+import makeWASocket,{BufferJSON,useMultiFileAuthState,downloadMediaMessage,DisconnectReason,generateMessageIDV2,fetchLatestWaWebVersion,DEFAULT_CONNECTION_CONFIG} from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import {HELP,messageText,messageId,isAllowedMessage,mediaKind,sharedYouTubeItems,parseCommand} from './commands.mjs';
@@ -13,6 +13,8 @@ import {freshDraft,advance,prompt,summary,restoreUpload,resumeDraft,MENU_VERSION
 import {formatReply} from './reply-style.mjs';
 import {selectClientVersion} from './client-version.mjs';
 import {installOfflineRecovery} from './offline-recovery.mjs';
+import {saveIncomingMedia} from './media-download.mjs';
+import {openInbox} from './inbox.mjs';
 
 process.umask(0o077);
 const exec=promisify(execFile),SERVICE=path.dirname(fileURLToPath(import.meta.url)),ROOT=path.resolve(SERVICE,'../..');
@@ -24,6 +26,8 @@ async function writeJSON(file,value){await fs.mkdir(path.dirname(file),{recursiv
 const STATE_FILE=path.join(PRIVATE,'state.json');
 const state=await readJSON(STATE_FILE,{config:{chatId:null,captureSince:0},draft:freshDraft(),seen:[],jobs:[]});
 resumeDraft(state.draft);
+const inbox=await openInbox(path.join(PRIVATE,'inbox'),{serialize:m=>JSON.stringify({...m,messageTimestamp:Number(m.messageTimestamp||0)},BufferJSON.replacer),deserialize:s=>JSON.parse(s,BufferJSON.reviver)});
+const savedInbox=await inbox.pending(),inboxWrites=new Set();let replayedInbox=false;
 let socket=null,connection='Not linked',qr=null,allowConnect=process.argv.includes('--connect'),stopping=false,intake=Promise.resolve(),publishing=Promise.resolve(),idleTimer,queueDepth=0,events=[],catalogAt=0,saveChain=Promise.resolve(),outboxChain=Promise.resolve(),resumedPrompt=false;
 const connectionDiagnostics={attempts:0,lastConnectedAt:null,lastDisconnect:null,clientVersion:null,versionSource:null,protocolWarnings:{}};
 const intakeDiagnostics={groupMessages:0,ownMessages:0,otherSenders:0,botReplies:0,duplicates:0,filtered:0,lastSeenAt:null,lastPayloadTypes:[],lastStubType:null,lastStage:null,lastErrorCode:null,repliesQueued:0,repliesSent:0,replyFailures:0,pendingNotificationsReceived:false,rawGroupFrames:0,rawMessageFrames:0,upserts:0,otherGroupUpserts:0,offlineFrames:0};
@@ -92,11 +96,11 @@ async function receive(message){
     const max=kind==='photo'?20*1024*1024:250*1024*1024;
     if(!state.draft.items.length&&!state.draft.receiving){state.draft.receiving=true;await save();await reply('Receiving files… Send DONE when ready.');}
     intakeDiagnostics.lastStage='downloading';
-    const stream=await downloadMediaMessage(message,'stream',{}, {logger,reuploadRequest:socket.updateMediaMessage});
-    const destination=path.join(ORIGINALS,id+'.bin'),temp=destination+'.tmp';const file=await fs.open(temp,'w',0o600);let size=0;
-    let complete=false;
-    try{for await(const piece of stream){size+=piece.length;if(size>max)throw new Error('This file is too large. Use a YouTube link for long recordings.');await file.write(piece);}complete=true;}finally{await file.close();if(!complete){stream.destroy();await fs.unlink(temp).catch(()=>{});}}
-    await fs.rename(temp,destination);
+    const downloadSocket=socket;
+    await saveIncomingMedia({
+      openStream:signal=>downloadMediaMessage(message,'stream',{options:{signal}}, {logger,reuploadRequest:downloadSocket.updateMediaMessage}),
+      destination:path.join(ORIGINALS,id+'.bin'),maxBytes:max,
+    });
     state.draft.items.push({kind,file:id+'.bin',caption:(m.imageMessage?.caption||m.videoMessage?.caption||'').slice(0,1500)});seen.add(id);intakeDiagnostics.lastStage='media-saved';await save();laterPrompt();return;
   }
   if(links.length){
@@ -137,6 +141,11 @@ async function receive(message){
   const answer=['back','edit','redo','done'].includes(command?.kind)?command.kind:text;
   const action=advance(state.draft,answer,catalog);if(action.publish)await queueJob(action.publish);else{await save();await reply(action.reply);}
 }
+function queueIncoming(message,filename=null){
+  const persisted=filename?Promise.resolve(filename):inbox.put(messageId(message),message);
+  inboxWrites.add(persisted);void persisted.finally(()=>inboxWrites.delete(persisted)).catch(()=>{});
+  queueDepth++;intake=intake.then(async()=>{const filename=await persisted;if(stopping)return;await receive(message);await inbox.ack(filename);}).catch(async e=>{intakeDiagnostics.lastStage='failed';intakeDiagnostics.lastErrorCode=/^[A-Z_]{2,60}$/.test(e.code||'')?e.code:'INTAKE_ERROR';if(state.config.chatId===message.key?.remoteJid&&message.key?.fromMe===true)await reply('This item needs attention. '+(e.code==='MEDIA_TIMEOUT'||/large|shorter|200|name|caption|section|Choose|Use /.test(e.message)&&!e.message.includes('/Users/')?e.message:'The pending items are saved. Send DONE to continue.'));}).finally(()=>{queueDepth--;});
+}
 function scheduleReconnect(){
   clearTimeout(reconnectTimer);
   if(!stopping&&allowConnect)reconnectTimer=setTimeout(()=>connect().catch(()=>{connection='Connection needs attention';scheduleReconnect();}),30000);
@@ -163,6 +172,7 @@ async function connect(){
     if(update.qr){qr=await QRCode.toDataURL(update.qr);connection='Scan the QR code';}
     if(update.connection==='open'){
       connection='Connected';rejectedVersions.length=0;clearTimeout(reconnectTimer);await writeJSON(CLIENT_VERSION_FILE,{version:selected.version,connectedAt:new Date().toISOString()});connectionDiagnostics.lastConnectedAt=new Date().toISOString();qr=null;console.log('WhatsApp companion connected. No chat content is logged.');void flush();
+      if(!replayedInbox){replayedInbox=true;for(const entry of savedInbox)queueIncoming(entry.message,entry.filename);}
       if(!resumedPrompt){resumedPrompt=true;intake=intake.then(async()=>{
         const styleChanged=state.replyStyleVersion!=='assistant-monospace-v1';
         if(styleChanged){state.replyStyleVersion='assistant-monospace-v1';await save();}
@@ -195,7 +205,7 @@ async function connect(){
       if(state.outgoing?.includes(message.key?.id)){intakeDiagnostics.botReplies++;continue;}
       if(!state.config.chatId&&!message.key.remoteJid?.endsWith('@g.us'))continue;
       intakeDiagnostics.lastStage='queued';
-      queueDepth++;intake=intake.then(()=>receive(message)).catch(async e=>{intakeDiagnostics.lastStage='failed';intakeDiagnostics.lastErrorCode=/^[A-Z_]{2,60}$/.test(e.code||'')?e.code:'INTAKE_ERROR';if(state.config.chatId===message.key?.remoteJid&&message.key?.fromMe===true)await reply('This item needs attention. '+(/large|shorter|200|name|caption|section|Choose|Use /.test(e.message)&&!e.message.includes('/Users/')?e.message:'The pending items are saved. Send DONE to continue.'));}).finally(()=>{queueDepth--;});
+      queueIncoming(message);
     }
   });
   } finally {connectInFlight=false;}
@@ -214,4 +224,4 @@ server.listen(PORT,'127.0.0.1',()=>console.log(`Private setup: ${ORIGIN}. WhatsA
 server.on('error',()=>{console.error('The private setup port is already in use. Stop the other companion before starting again.');process.exit(1);});
 if(allowConnect)await connect();
 for(const j of state.jobs)if(['queued','publishing'].includes(j.state))enqueue(j.id);
-process.on('SIGTERM',()=>{stopping=true;offlineRecovery?.stop();clearTimeout(idleTimer);clearTimeout(reconnectTimer);socket?.end(new Error('Stopped by owner'));server.close(()=>process.exit(0));});
+process.on('SIGTERM',async()=>{stopping=true;offlineRecovery?.stop();clearTimeout(idleTimer);clearTimeout(reconnectTimer);socket?.end(new Error('Stopped by owner'));await Promise.allSettled([...inboxWrites]);await saveChain;server.close(()=>process.exit(0));});

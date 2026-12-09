@@ -849,9 +849,8 @@
     if (updating) {
       const stage = shell.querySelector(".cinema-stage");
       stage.removeAttribute("aria-busy");
-      const current = Array.from(stage.children).find(
-        (el) => !el.matches(".cinema-backdrop,.cinema-arrows"),
-      );
+      const content = stage.querySelector(".cinema-content");
+      const current = content.firstElementChild;
       const request = ++mediaRequest;
       if (
         type === "photo" &&
@@ -916,11 +915,13 @@
       } else {
         current?.querySelectorAll("audio,video").forEach((x) => x.pause());
         if (current?.matches("video,audio")) current.pause();
-        if (current) current.outerHTML = frame;
+        const replacement = document.createElement("template");
+        replacement.innerHTML = frame;
+        content.replaceChildren(replacement.content);
       }
       shell.querySelector(".cinema-caption").innerHTML = caption;
       if (oldType !== type && !reduced.matches) {
-        const incoming = Array.from(stage.children).find(el => !el.matches(".cinema-backdrop,.cinema-arrows"));
+        const incoming = content.firstElementChild;
         incoming?.animate([{opacity:.4,transform:`translateX(${10*transitionDirection}px)`},{opacity:1,transform:"translateX(0)"}],{duration:280,easing:"ease-out"});
       }
       shell
@@ -934,7 +935,7 @@
       });
     } else {
       ++mediaRequest;
-      app.innerHTML = `<section class="view cinema-view" data-event="${esc(id)}" data-gallery-session="${performance.now()}"><div class="cinema-heading"><p>${esc([event.location, event.date ? dateLabel(event.date) : event.year].filter(Boolean).join(" · "))}</p><h1>${esc(event.title)}</h1></div>${mediaTabs(event, type)}<div class="cinema-body"><div class="cinema-stage"><div class="cinema-backdrop" style="background-image:url('${href(item?.poster || event.cover)}')"></div>${frame}</div><aside class="cinema-caption">${caption}</aside></div><div class="moment-ribbon" aria-label="Choose a moment">${ribbon}</div><dialog class="full-moment" id="full-moment" aria-label="Full photograph"><div><button type="button" data-action="close-full-moment">← Back to photographs</button><button type="button" data-action="close-full-moment" aria-label="Close full photograph">×</button></div><img alt=""></dialog></section>`;
+      app.innerHTML = `<section class="view cinema-view" data-event="${esc(id)}" data-gallery-session="${performance.now()}"><div class="cinema-heading"><p>${esc([event.location, event.date ? dateLabel(event.date) : event.year].filter(Boolean).join(" · "))}</p><h1>${esc(event.title)}</h1></div>${mediaTabs(event, type)}<div class="cinema-body"><div class="cinema-stage"><div class="cinema-backdrop" style="background-image:url('${href(item?.poster || event.cover)}')"></div><div class="cinema-content">${frame}</div></div><aside class="cinema-caption">${caption}</aside></div><div class="moment-ribbon" aria-label="Choose a moment">${ribbon}</div><dialog class="full-moment" id="full-moment" aria-label="Full photograph"><div><button type="button" data-action="close-full-moment">← Back to photographs</button><button type="button" data-action="close-full-moment" aria-label="Close full photograph">×</button></div><img alt=""></dialog></section>`;
       bindSequence(
         () => activeMedia.previous,
         () => activeMedia.next,

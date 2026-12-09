@@ -42,6 +42,9 @@ After publication, **REDO** (or EDIT with no pending set) reopens the most recen
 
 The optional compact instruction `UPLOAD education | Air Force School, Yelahanka` (with `| caption` if wanted) publishes an already-forwarded set directly. An exact existing title or event ID appends; otherwise it creates a new occasion. This keyword is explicit public-release confirmation; ordinary chat messages never trigger publication.
 
+
+**Laptop queue recovery on 9 December 2026.** WhatsApp was connected, but a media download held the serialized intake queue and delayed replies. Added a two-minute deadline covering stream acquisition/reupload and stalled body consumption, partial-file cleanup, and a safe resend message. Four focused regression cases cover successful private storage, stalled acquisition/late streams, stalled body recovery, and size rejection. All 30 Node tests, content validation and build passed. After a private state backup and service restart, 37 saved items remained, receive readiness was true, queue depth was zero, and the resumed menu was sent successfully. Messages waiting only in the old in-memory queue may need to be re-forwarded; a fresh phone-origin upload/publication remains to be checked by the owner.
+
 ## Free personal-number constraints
 
 The owner explicitly chose a dedicated group and confirmed that the laptop can remain running while uploads are sent from the phone. No Meta developer login, Facebook account, subscription, paid model or paid WhatsApp provider is used. The Mac must be awake, online and signed in; macOS sleep, logout or shutdown pauses processing. Reconnection and saved jobs are supported, but delivery of media sent while the linked device is offline is not guaranteed. Re-forward missing items after reconnection.
@@ -84,3 +87,11 @@ python3 scripts/build.py
 ```
 
 The focused tests cover the guided mixed-media conversation, explicit publication, one-group/one-account filtering, dates, categories, YouTube URL validation, text escaping, media deduplication, retry idempotence, real Opus→AAC and MOV→MP4/poster conversion, and refusal of unconfirmed/path-traversal input. Real account pairing and live publication remain separate acceptance checks.
+
+## Complete Soundarya batch recovery — 9 December 2026
+
+The 21:39 group album contained 40 items: 20 photographs and 20 videos. The prior draft mixed 23 older items with only 14 files from this batch. A restart discarded queued messages that had not yet reached disk. The complete 40-file album was recovered through WhatsApp Web; SHA-256 comparison matched 14 existing originals and identified 26 missing originals. Existing derivatives were deduplicated, all 40 were reconciled, and the earlier requested Karthika Masam / archival portrait splits were preserved.
+
+Authorized incoming messages now enter an ignored, mode-0700 private inbox with mode-0600 files before processing. Incomplete messages survive restarts and replay after connection. An item is removed from the inbox only after its processing succeeds; seen IDs prevent duplicate processing. Graceful shutdown waits for pending inbox writes. Downloads retain their two-minute deadline. Tests cover restart recovery, buffer preservation, order, permissions and path rejection.
+
+The viewer now owns one explicit cinema-content container. Media-type changes replace that container's content atomically and pause the outgoing player. Desktop playback, repeated photo/video switching, phone layout, and the twentieth recovered video were checked in the browser.
