@@ -10,7 +10,7 @@
   "credit": "Original media shared by the foundation.",
   "note": "",
   "counts": {
-    "photos": 4
+    "photos": 6
   },
   "media": [
     {
@@ -51,6 +51,26 @@
       "alt": "An earlier portrait of Sri Swamiji — photograph 2",
       "uploadHash": "36b2c0ce2a62dac32248ca1b82e1d2a21fd35e6a363b0177e2c05f149e904372",
       "id": "archival-portrait-8df8c26a-a4ba-4a40-aecc-60a8a719ff13-1"
+    },
+    {
+      "type": "photo",
+      "title": "An earlier portrait of Sri Swamiji — photograph 5",
+      "caption": "An earlier portrait of Sri Swamiji",
+      "src": "assets/media/spiritual-life/whatsapp-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/whatsapp/f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/item-022.webp",
+      "thumb": "assets/media/spiritual-life/whatsapp-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/whatsapp/f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/item-022.thumb.webp",
+      "alt": "An earlier portrait of Sri Swamiji — photograph 5",
+      "uploadHash": "be66b5e8bc6b14413c761757c3cf8cb00a42c546cc752800f9175d9e8c0fb071",
+      "id": "whatsapp-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c-13"
+    },
+    {
+      "type": "photo",
+      "title": "An earlier portrait of Sri Swamiji — photograph 6",
+      "caption": "An earlier portrait of Sri Swamiji",
+      "src": "assets/media/spiritual-life/whatsapp-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/whatsapp/f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/item-023.webp",
+      "thumb": "assets/media/spiritual-life/whatsapp-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/whatsapp/f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c/item-023.thumb.webp",
+      "alt": "An earlier portrait of Sri Swamiji — photograph 6",
+      "uploadHash": "6618c7a9ec007b9fb7c6fee26a6c7ec65ce001dd87aedb1d478576f5920309f3",
+      "id": "whatsapp-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c-f13b2a5d-da63-425d-a1e3-1c8ff7c4c49c-14"
     }
   ],
   "coverPosition": "50% 14%",
