@@ -107,7 +107,7 @@ async function receive(message){
     if(state.draft.items.length+links.length>200)throw new Error('Finish this event before sending more links.');
     state.draft.items.push(...links);seen.add(id);await save();laterPrompt();return;
   }
-  if(m.documentMessage||m.viewOnceMessage||m.viewOnceMessageV2||m.ephemeralMessage){seen.add(id);await save();await reply('Send photos, video, audio, text or YouTube links. No documents or view-once items.');return;}
+  if(m.documentMessage||m.documentWithCaptionMessage||m.viewOnceMessage||m.viewOnceMessageV2||m.ephemeralMessage){seen.add(id);await save();await reply('Send photos, video, audio, text or YouTube links. No documents or view-once items.');return;}
   if(!text)return;
   const command=/\|/.test(text)||/^(?:hey\s+sai[,!]?\s*)?(?:help|status|retry|clear|cancel|edit(?: last)?|redo(?: upload| last)?|done|back|go back|b|e)$/i.test(text)?parseCommand(text):null;
   if(forwarded||/^message\s+/i.test(text)||(!state.draft.stage&&!command&&!/^publish$/i.test(text))){

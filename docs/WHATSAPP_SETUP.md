@@ -95,3 +95,7 @@ The 21:39 group album contained 40 items: 20 photographs and 20 videos. The prio
 Authorized incoming messages now enter an ignored, mode-0700 private inbox with mode-0600 files before processing. Incomplete messages survive restarts and replay after connection. An item is removed from the inbox only after its processing succeeds; seen IDs prevent duplicate processing. Graceful shutdown waits for pending inbox writes. Downloads retain their two-minute deadline. Tests cover restart recovery, buffer preservation, order, permissions and path rejection.
 
 The viewer now owns one explicit cinema-content container. Media-type changes replace that container's content atomically and pause the outgoing player. Desktop playback, repeated photo/video switching, phone layout, and the twentieth recovered video were checked in the browser.
+
+## Free storage profile — 9 December 2026
+
+The saved 76-file Maha Linga Abhishekam update exceeded the 900 MiB site guard when combined with the existing site. New WhatsApp video derivatives now use a maximum width of 720 pixels and H.264 CRF 30, retaining AAC audio and complete recordings. Original received files remain private and unchanged. The preparation cache includes a media-profile version, so RETRY regenerates failed jobs using the new profile instead of reusing oversized derivatives. The site size guard remains enabled. Forwarded document-with-caption envelopes now receive an explicit unsupported-document response instead of being silently skipped; this does not add support for oversized documents.

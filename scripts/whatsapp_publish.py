@@ -91,7 +91,7 @@ def transcode(source,destination,kind,poster=None):
     ff=imageio_ffmpeg.get_ffmpeg_exe()
     args=[ff,'-nostdin','-hide_banner','-loglevel','error','-y','-protocol_whitelist','file,pipe','-format_whitelist','mov,matroska,webm,ogg,mp3,wav,aac,flac,amr,asf,aiff,ac3,avi,mpeg,mpegts','-i',source,'-map_metadata','-1','-map_chapters','-1']
     if kind=='audio':args+=['-vn','-c:a','aac','-b:a','128k']
-    else:args+=['-map','0:v:0','-map','0:a:0?','-vf',"scale='min(1280,iw)':-2",'-c:v','libx264','-preset','fast','-crf','27','-pix_fmt','yuv420p','-c:a','aac','-b:a','96k']
+    else:args+=['-map','0:v:0','-map','0:a:0?','-vf',"scale='min(720,iw)':-2",'-c:v','libx264','-preset','fast','-crf','30','-pix_fmt','yuv420p','-c:a','aac','-b:a','96k']
     run(args+['-movflags','+faststart',destination])
     if destination.stat().st_size>85*1024*1024:raise ValueError('A recording is too long for free website storage. Upload it to YouTube and forward its link instead.')
     if poster:
@@ -243,7 +243,7 @@ def publish(job_path):
     with (STATE/'publish.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         prepared=job_path.parent/'prepared';cache=prepared/'prepared.json'
-        fingerprint=hashlib.sha256(json.dumps(job,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+        fingerprint=hashlib.sha256(json.dumps({'job':job,'mediaProfile':'720-crf30-v1'},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
         cached=json.loads(cache.read_text()) if cache.exists() else None
         if job.get('revisionOf'):
             items=[]
