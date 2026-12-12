@@ -41,10 +41,14 @@
   header.addEventListener('focusout',event=>{if(event.relatedTarget&&!header.contains(event.relatedTarget))closeMenu();});
   nav.addEventListener('click',event=>{if(event.target.closest('a,#about-edition'))closeMenu();});
   document.querySelector('#edition-dialog')?.addEventListener('close',()=>toggle.focus({preventScroll:true}));
-  nav.querySelector('.shell-share')?.addEventListener('click',async event=>{
-    const button=event.currentTarget;
-    try {await navigator.clipboard.writeText(location.href);button.textContent='Link copied';setTimeout(()=>button.textContent='Copy a link to this page',2000);}
-    catch (_) {button.textContent='Copy the address from your browser';}
-  });
+  function sharePage() {
+    closeMenu();
+    if(window.foundationPageShare){window.foundationPageShare();return;}
+    window.foundationShare.open({title:document.querySelector('main h1,.reader-header h1,.experience-header h1')?.textContent.trim()||document.title,description:document.querySelector('meta[name="description"]')?.content||'',url:location.href,photos:[]});
+  }
+  const share=document.createElement('button');share.type='button';share.className='page-share-button';share.setAttribute('aria-label','Share this page');share.title='Share this page';
+  share.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>';
+  actions.insertBefore(share,toggle);share.addEventListener('click',sharePage);
+  const menuShare=nav.querySelector('.shell-share');if(menuShare){menuShare.textContent='Share this page';menuShare.addEventListener('click',sharePage);}
   window.foundationShell={closeMenu};
 })();

@@ -218,4 +218,7 @@
   const initial=samples.findIndex(card=>card.id===requested || '#'+card.id===location.hash);
   select(initial>=0?initial:0);setRotation(rotating);
   if (requested && initial >= 0) { setRotation(false); openReader(collection.children[initial]); }
+  window.foundationPageShare=()=>{const card=samples[selected],url=new URL(location.href);url.searchParams.set('open',card.id);url.hash='';window.foundationShare.open({title:card.title,description:card.description||'',url:url.href,photos:[]});};
+  const share=document.querySelector('.page-share-button')?.cloneNode(true);
+  if(share){share.addEventListener('click',()=>window.foundationPageShare());document.querySelector('#event-reader-close').before(share);}
 })();

@@ -16,6 +16,12 @@ Within each occasion, Next/Previous continues from photographs to videos and aud
 
 The shared shell is footer-free: utilities live in More, while each inner card keeps a short factual introduction. Everyday Teachings uses subject illustrations instead of repeated portrait placeholders. Inner scenes use touch swipes, mouse dragging or horizontal trackpad gestures, with named bottom tabs for direct selection. Inner navigation arrows are removed; keyboard selection remains available.
 
+## Share a page or gallery
+
+The share icon in the common header opens WhatsApp, email, native app sharing and a copy option. A gallery can prepare all its public photographs as numbered JPEGs, then hand them to the device share sheet with its description and a stable gallery link. Preparation and sharing use separate taps to preserve the browser's user-activation requirement. Devices or apps may limit attachment counts or omit accompanying text.
+
+The ZIP alternative contains every prepared photograph plus `description.txt`, including the gallery context and individual captions. It is created on the visitor's device, without duplicating gallery files on the website. Preparations are limited to 200 photographs / 96 MiB, with per-image limits, a timeout and cancellation on close. Image requests are restricted to public assets on this site. Page-only sharing works for other views; Pearls shares the current lesson text and message cards link to the selected card. Sharing opens a chooser or draft; the visitor selects the recipient and sends.
+
 ## Start locally
 
 ```sh

@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/page-share.css"><script src="/page-share.js"></script>
+<button id="gallery">Test gallery</button><button id="plain">Test page</button><output id="handoff"></output>
+<script>
+Object.defineProperty(navigator,'share',{value:async data=>{document.querySelector('#handoff').textContent=JSON.stringify({title:data.title,text:data.text,url:data.url,files:data.files?.map(f=>({name:f.name,type:f.type,size:f.size}))||[]});},configurable:true});
+Object.defineProperty(navigator,'canShare',{value:data=>!location.search.includes('fallback')&&data.files?.every(f=>f.type==='image/jpeg'),configurable:true});
+document.addEventListener('click',event=>{const a=event.target.closest('a[download]');if(a){event.preventDefault();fetch(a.href).then(r=>r.blob()).then(blob=>{document.querySelector('#handoff').textContent=JSON.stringify({download:a.download,bytes:blob.size,type:blob.type});});}});
+fetch('/content/site.json').then(r=>r.json()).then(site=>{const event=site.events.find(e=>/Gnanambica/.test(e.title));document.querySelector('#gallery').onclick=()=>foundationShare.open({title:event.title,description:event.description,url:'https://example.test/gallery',photos:event.media});document.querySelector('#plain').onclick=()=>foundationShare.open({title:'A public page',description:'The complete description.',url:'https://example.test/page',photos:[]});document.body.dataset.ready='true';});
+</script>

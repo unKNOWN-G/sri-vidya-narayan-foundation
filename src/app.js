@@ -1439,17 +1439,27 @@
       document.body.style.setProperty("--reader-size", readerSize + "px");
     }
   });
-  document.querySelector("#share-view").addEventListener("click", async () => {
+  window.foundationPageShare = () => {
+    if(!site){window.foundationShare.open({title:document.title,description:document.querySelector('meta[name="description"]')?.content||'',url:location.href,photos:[]});return;}
     const parts = routeParts();
     let route = location.hash || "#/";
     if (parts[0] === "event") route = "#/event/" + parts[1];
     if (parts[0] === "category" && !site.sharePages?.[route]) route = parts[2] === "moments" && parts[3] ? "#/event/" + parts[3] : "#/category/" + parts[1];
     if (parts[0] === "library" && parts[1] === "readings" && parts[2]) route = "#/read/readings/" + parts[2];
     if (parts[0] === "foundation" && parts[1] !== "connect") route = "#/foundation";
-    const url = site.sharePages?.[route] ? new URL(site.sharePages[route], location.href).href : location.href;
-    try { await navigator.clipboard.writeText(url); announce.textContent = "Link copied"; document.querySelector("#share-view").textContent = "Copied"; setTimeout(() => { document.querySelector("#share-view").textContent = "Copy a link to this page"; }, 2000); }
-    catch (_) { announce.textContent = "Copy this page’s address from your browser to share it."; }
-  });
+
+    let event=parts[0]==='event'?getEvent(parts[1]):null;
+    // A selected occasion card shares that occasion, including all its photos.
+    const visit=app.querySelector('.deck-caption a[href*="#/event/"]');
+    if(!event&&visit){const match=visit.getAttribute('href').match(/#\/event\/([^/]+)/);if(match)event=getEvent(decodeURIComponent(match[1]));}
+    if(event)route='#/event/'+event.id;
+    const url=site.sharePages?.[route]?new URL(site.sharePages[route],location.href).href:location.href;
+    const title=event?.title||(app.querySelector('.deck-caption h2,.satsang-copy h2,.reader-scroll h1,.satsang-flow h1,.story-copy h2,.book-copy h2,h1')?.textContent.trim())||document.title;
+    const description=event?.description||app.querySelector('.deck-caption > p,.satsang-lead,.story-description,.reader-scroll .lead,.about-scroll > p')?.textContent.trim()||document.querySelector('meta[name="description"]')?.content||'';
+    window.foundationShare.open({title,description,url,location:event?.location||'',date:event?.date?dateLabel(event.date):'',photos:event?.media||[]});
+  };
+  document.querySelector('#share-view').textContent='Share this page';
+  document.querySelector('#share-view').addEventListener('click',()=>{window.foundationShell.closeMenu();window.foundationPageShare();});
   document.querySelector("#back-view").addEventListener("click", () => {
     location.hash = parentRoute();
   });
